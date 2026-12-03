@@ -1,0 +1,95 @@
+package com.example.fp_cabs;
+
+import android.app.Application;
+
+import androidx.annotation.NonNull;
+
+import com.example.fp_cabs.data.local.AppLocalDatabase;
+import com.example.fp_cabs.data.local.LocalPhotoStorage;
+import com.example.fp_cabs.data.local.ThemePreferenceManager;
+import com.example.fp_cabs.data.remote.GeminiApiClient;
+import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.repository.AuthRepository;
+import com.example.fp_cabs.data.repository.ItineraryRepository;
+import com.example.fp_cabs.data.repository.PhotoRepository;
+import com.example.fp_cabs.domain.ItineraryScheduler;
+import com.example.fp_cabs.sensor.CameraCaptureManager;
+import com.example.fp_cabs.sensor.CompassSensorManager;
+import com.example.fp_cabs.sensor.LocationTracker;
+import com.example.fp_cabs.util.AppExecutors;
+
+import org.maplibre.android.MapLibre;
+
+/**
+ * Application class & Java Service Locator wiring repositories, sensors, and ViewModels.
+ */
+public class CabsApp extends Application {
+    private AppExecutors executors;
+    private ThemePreferenceManager themePreferenceManager;
+    private AuthRepository authRepository;
+    private ItineraryRepository itineraryRepository;
+    private PhotoRepository photoRepository;
+    private GeminiApiClient geminiApiClient;
+    private GeoapifyApiClient geoapifyApiClient;
+    private ItineraryScheduler itineraryScheduler;
+    private LocationTracker locationTracker;
+    private CompassSensorManager compassSensorManager;
+    private CameraCaptureManager cameraCaptureManager;
+    private CabsViewModelFactory viewModelFactory;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        MapLibre.getInstance(this);
+
+        executors = new AppExecutors();
+        themePreferenceManager = new ThemePreferenceManager(this);
+        authRepository = new AuthRepository(this);
+        itineraryRepository = new ItineraryRepository(this);
+
+        AppLocalDatabase localDb = AppLocalDatabase.getInstance(this);
+        LocalPhotoStorage photoStorage = new LocalPhotoStorage(this);
+        photoRepository = new PhotoRepository(
+                localDb.tripPhotoDao(),
+                photoStorage,
+                itineraryRepository,
+                executors
+        );
+
+        geminiApiClient = new GeminiApiClient(executors);
+        geoapifyApiClient = new GeoapifyApiClient();
+        itineraryScheduler = new ItineraryScheduler(geminiApiClient, geoapifyApiClient, executors);
+
+        locationTracker = new LocationTracker(this);
+        compassSensorManager = new CompassSensorManager(this);
+        cameraCaptureManager = new CameraCaptureManager(this, photoRepository, executors);
+
+        viewModelFactory = new CabsViewModelFactory(
+                authRepository,
+                itineraryRepository,
+                photoRepository,
+                themePreferenceManager,
+                geminiApiClient,
+                geoapifyApiClient,
+                itineraryScheduler,
+                locationTracker,
+                compassSensorManager,
+                executors
+        );
+    }
+
+    @NonNull
+    public CabsViewModelFactory getViewModelFactory() {
+        return viewModelFactory;
+    }
+
+    @NonNull
+    public CameraCaptureManager getCameraCaptureManager() {
+        return cameraCaptureManager;
+    }
+
+    @NonNull
+    public AuthRepository getAuthRepository() {
+        return authRepository;
+    }
+}

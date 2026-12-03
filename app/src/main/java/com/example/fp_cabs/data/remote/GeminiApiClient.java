@@ -1,0 +1,427 @@
+package com.example.fp_cabs.data.remote;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.example.fp_cabs.BuildConfig;
+import com.example.fp_cabs.model.AiChatResponse;
+import com.example.fp_cabs.model.ChatMessage;
+import com.example.fp_cabs.model.Itinerary;
+import com.example.fp_cabs.model.ItineraryStatus;
+import com.example.fp_cabs.model.ItineraryStop;
+import com.example.fp_cabs.model.ReplanSuggestion;
+import com.example.fp_cabs.model.StopStatus;
+import com.example.fp_cabs.util.AppExecutors;
+import com.example.fp_cabs.util.ResultCallback;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+
+/**
+ * OkHttp + Gson client for Gemini 2.5 Flash API (Chat, Structured Itinerary, Mid-Trip Re-plan).
+ */
+public final class GeminiApiClient {
+    private static final String ENDPOINT =
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+    private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
+
+    private final OkHttpClient client;
+    private final Gson gson;
+    private final AppExecutors executors;
+
+    public GeminiApiClient(@NonNull AppExecutors executors) {
+        this.executors = executors;
+        this.gson = new Gson();
+        this.client = new OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
+                .writeTimeout(45, TimeUnit.SECONDS)
+                .build();
+    }
+
+    public boolean hasApiKey() {
+        return BuildConfig.GEMINI_API_KEY != null && !BuildConfig.GEMINI_API_KEY.trim().isEmpty();
+    }
+
+    public void sendChatTurn(
+            @NonNull List<ChatMessage> history,
+            @NonNull ResultCallback<AiChatResponse> callback
+    ) {
+        if (!hasApiKey()) {
+            callback.onError("GEMINI_API_KEY belum diisi di local.properties.");
+            return;
+        }
+        executors.io().execute(() -> {
+            try {
+                String systemPrompt =
+                        "Kamu adalah asisten perencana perjalanan Cabs yang ramah dan ringkas dalam Bahasa Indonesia.\n" +
+                        "Aturan percakapan 3 tahap:\n" +
+                        "1. Tahap 1: Pastikan 3 informasi utama terkumpul: Kapan (tanggal/jam/berapa hari), Di mana (kota/kawasan), dan Ngapain (aktivitas/tujuan). Jika belum lengkap, tanyakan dengan ramah.\n" +
+                        "2. Tahap 2: Begitu 3 informasi utama terkumpul, berikan gambaran saran rencana awal yang ringkas, lalu ajukan 2-4 pertanyaan personalisasi yang adaptif & relevan (misal budget, moda transport, mood/pace, titik awal, kuliner/pantangan, atau teman perjalanan) — jangan kaku seperti checklist.\n" +
+                        "3. Tahap 3: Layani revisi pengguna. Set readyToFinalize=true HANYA setelah 3 informasi utama terkumpul DAN kamu sudah memberi saran awal.\n" +
+                        "Set suggestGpsStartPoint=true jika menanyakan titik awal keberangkatan relevan.\n" +
+                        "Selalu kembalikan JSON murni dengan format:\n" +
+                        "{\"replyText\":\"...\",\"quickReplies\":[\"...\"],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
+
+                JsonObject body = new JsonObject();
+                body.add("systemInstruction", buildTextPartObject(systemPrompt));
+                body.add("contents", buildContentsArray(history));
+
+                JsonObject genConfig = new JsonObject();
+                genConfig.addProperty("responseMimeType", "application/json");
+                genConfig.addProperty("temperature", 0.7);
+                body.add("generationConfig", genConfig);
+
+                String rawText = executeGenerateContent(body);
+                AiChatResponse parsed = parseChatResponse(rawText);
+                executors.runOnMain(() -> callback.onSuccess(parsed));
+            } catch (Exception e) {
+                String msg = e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Gagal menghubungi Gemini AI.";
+                executors.runOnMain(() -> callback.onError(msg));
+            }
+        });
+    }
+
+    @NonNull
+    public Itinerary generateStructuredItineraryBlocking(
+            @NonNull List<ChatMessage> history,
+            @Nullable String startLocationLabel,
+            @Nullable Double startLat,
+            @Nullable Double startLng
+    ) throws IOException {
+        if (!hasApiKey()) {
+            throw new IOException("GEMINI_API_KEY belum diisi di local.properties.");
+        }
+
+        StringBuilder promptBuilder = new StringBuilder();
+        promptBuilder.append("Ubah seluruh percakapan di atas menjadi itinerary perjalanan JSON yang realistis dan terstruktur.\n");
+        if (startLocationLabel != null && !startLocationLabel.isEmpty()) {
+            promptBuilder.append("Titik awal pengguna: ").append(startLocationLabel);
+            if (startLat != null && startLng != null) {
+                promptBuilder.append(" (lat=").append(startLat).append(", lng=").append(startLng).append(")");
+            }
+            promptBuilder.append(".\n");
+        }
+        promptBuilder.append(
+                "Aturan wajib:\n" +
+                "- transportMode harus salah satu dari: drive, motorcycle, walk, bicycle, transit.\n" +
+                "- Setiap stop punya searchQuery yang sangat spesifik beserta nama kota untuk Geoapify Geocoding.\n" +
+                "- startTime & endTime berformat HH:mm, kronologis per dayNumber (1..totalDays).\n" +
+                "- notes boleh diisi tips penting yang ringkas, atau string kosong \"\" jika tidak ada catatan khusus.\n" +
+                "Kembalikan JSON dengan skema:\n" +
+                "{\"title\":\"...\",\"city\":\"...\",\"startDate\":\"YYYY-MM-DD\",\"endDate\":\"YYYY-MM-DD\"," +
+                "\"totalDays\":1,\"transportMode\":\"motorcycle\",\"totalEstimatedBudget\":250000," +
+                "\"stops\":[{\"dayNumber\":1,\"order\":1,\"name\":\"...\",\"searchQuery\":\"...\",\"category\":\"...\"," +
+                "\"startTime\":\"09:00\",\"endTime\":\"10:30\",\"durationMinutes\":90,\"estimatedCost\":50000,\"notes\":\"\"}]}"
+        );
+
+        List<ChatMessage> augmented = new ArrayList<>(history);
+        augmented.add(new ChatMessage(
+                "sys_finalize",
+                ChatMessage.Role.USER,
+                promptBuilder.toString(),
+                null,
+                System.currentTimeMillis()
+        ));
+
+        JsonObject body = new JsonObject();
+        body.add("contents", buildContentsArray(augmented));
+        JsonObject genConfig = new JsonObject();
+        genConfig.addProperty("responseMimeType", "application/json");
+        genConfig.addProperty("temperature", 0.3);
+        body.add("generationConfig", genConfig);
+
+        String rawText = executeGenerateContent(body);
+        return parseItineraryJson(rawText);
+    }
+
+    @NonNull
+    public ReplanSuggestion replanRemainingStopsBlocking(
+            double currentLat,
+            double currentLng,
+            @NonNull String nowTime,
+            @NonNull List<ItineraryStop> remainingStops,
+            @NonNull String city,
+            @NonNull String transportMode
+    ) throws IOException {
+        if (!hasApiKey()) {
+            throw new IOException("GEMINI_API_KEY belum diisi di local.properties.");
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Pengguna sedang dalam perjalanan di ").append(city)
+                .append(" menggunakan mode ").append(transportMode).append(".\n")
+                .append("Posisi GPS saat ini: ").append(currentLat).append(", ").append(currentLng)
+                .append(". Jam saat ini: ").append(nowTime).append(".\n")
+                .append("Sisa destinasi hari ini:\n")
+                .append(gson.toJson(remainingStops)).append("\n\n")
+                .append("Sesuaikan sisa jadwal agar realistis mulai dari jam saat ini (boleh memangkas durasi, menukar urutan, atau mengganti destinasi jika terlalu jauh).\n")
+                .append("Kembalikan JSON murni:\n")
+                .append("{\"reasonSummary\":\"Ringkasan singkat penyesuaian untuk disetujui pengguna\"," +
+                        "\"stops\":[{\"name\":\"...\",\"searchQuery\":\"...\",\"category\":\"...\"," +
+                        "\"startTime\":\"HH:mm\",\"endTime\":\"HH:mm\",\"durationMinutes\":60,\"estimatedCost\":0,\"notes\":\"\"}]}");
+
+        JsonObject body = new JsonObject();
+        JsonArray contents = new JsonArray();
+        JsonObject userTurn = new JsonObject();
+        userTurn.addProperty("role", "user");
+        JsonArray parts = new JsonArray();
+        JsonObject part = new JsonObject();
+        part.addProperty("text", sb.toString());
+        parts.add(part);
+        userTurn.add("parts", parts);
+        contents.add(userTurn);
+        body.add("contents", contents);
+
+        JsonObject genConfig = new JsonObject();
+        genConfig.addProperty("responseMimeType", "application/json");
+        genConfig.addProperty("temperature", 0.4);
+        body.add("generationConfig", genConfig);
+
+        String rawText = executeGenerateContent(body);
+        return parseReplanSuggestionJson(rawText, remainingStops);
+    }
+
+    @NonNull
+    private String executeGenerateContent(@NonNull JsonObject requestBody) throws IOException {
+        Request request = new Request.Builder()
+                .url(ENDPOINT + BuildConfig.GEMINI_API_KEY.trim())
+                .post(RequestBody.create(gson.toJson(requestBody), JSON_MEDIA))
+                .build();
+
+        try (Response response = client.newCall(request).execute()) {
+            String respStr = response.body() != null ? response.body().string() : "";
+            if (!response.isSuccessful()) {
+                throw new IOException("Gemini HTTP " + response.code() + ": " + extractApiError(respStr));
+            }
+            JsonObject root = JsonParser.parseString(respStr).getAsJsonObject();
+            JsonArray candidates = root.getAsJsonArray("candidates");
+            if (candidates == null || candidates.size() == 0) {
+                throw new IOException("Gemini tidak mengembalikan respons.");
+            }
+            JsonObject first = candidates.get(0).getAsJsonObject();
+            JsonObject content = first.getAsJsonObject("content");
+            JsonArray parts = content.getAsJsonArray("parts");
+            if (parts == null || parts.size() == 0) {
+                throw new IOException("Respons Gemini kosong.");
+            }
+            return parts.get(0).getAsJsonObject().get("text").getAsString();
+        }
+    }
+
+    @NonNull
+    public static AiChatResponse parseChatResponse(@NonNull String rawText) {
+        String cleaned = stripMarkdownFences(rawText);
+        try {
+            JsonObject obj = JsonParser.parseString(cleaned).getAsJsonObject();
+            String reply = getStringOrDefault(obj, "replyText", cleaned);
+            List<String> quickReplies = new ArrayList<>();
+            if (obj.has("quickReplies") && obj.get("quickReplies").isJsonArray()) {
+                for (JsonElement el : obj.getAsJsonArray("quickReplies")) {
+                    if (el.isJsonPrimitive()) {
+                        String val = el.getAsString().trim();
+                        if (!val.isEmpty() && quickReplies.size() < 4) {
+                            quickReplies.add(val);
+                        }
+                    }
+                }
+            }
+            boolean suggestGps = obj.has("suggestGpsStartPoint") && obj.get("suggestGpsStartPoint").getAsBoolean();
+            boolean ready = obj.has("readyToFinalize") && obj.get("readyToFinalize").getAsBoolean();
+            return new AiChatResponse(reply, quickReplies, suggestGps, ready);
+        } catch (Exception ignored) {
+            return new AiChatResponse(cleaned, null, false, false);
+        }
+    }
+
+    @NonNull
+    public static Itinerary parseItineraryJson(@NonNull String rawText) throws IOException {
+        String cleaned = stripMarkdownFences(rawText);
+        try {
+            JsonObject obj = JsonParser.parseString(cleaned).getAsJsonObject();
+            Itinerary itinerary = new Itinerary();
+            itinerary.setId("draft_" + System.currentTimeMillis());
+            itinerary.setStatus(ItineraryStatus.SAVED);
+            itinerary.setTitle(getStringOrDefault(obj, "title", "Rencana Perjalanan Cabs"));
+            itinerary.setCity(getStringOrDefault(obj, "city", ""));
+            itinerary.setStartDate(getStringOrDefault(obj, "startDate", ""));
+            itinerary.setEndDate(getStringOrDefault(obj, "endDate", ""));
+            itinerary.setTotalDays(obj.has("totalDays") ? Math.max(1, obj.get("totalDays").getAsInt()) : 1);
+            itinerary.setTransportMode(normalizeTransportMode(getStringOrDefault(obj, "transportMode", "motorcycle")));
+            itinerary.setTotalEstimatedBudget(obj.has("totalEstimatedBudget") ? obj.get("totalEstimatedBudget").getAsLong() : 0L);
+
+            List<ItineraryStop> stops = new ArrayList<>();
+            if (obj.has("stops") && obj.get("stops").isJsonArray()) {
+                JsonArray arr = obj.getAsJsonArray("stops");
+                int idx = 1;
+                for (JsonElement el : arr) {
+                    if (!el.isJsonObject()) continue;
+                    JsonObject s = el.getAsJsonObject();
+                    ItineraryStop stop = new ItineraryStop();
+                    stop.setId("stop_" + idx);
+                    stop.setDayNumber(s.has("dayNumber") ? Math.max(1, s.get("dayNumber").getAsInt()) : 1);
+                    stop.setOrder(s.has("order") ? Math.max(1, s.get("order").getAsInt()) : idx);
+                    stop.setName(getStringOrDefault(s, "name", "Destinasi " + idx));
+                    String sq = getStringOrDefault(s, "searchQuery", "");
+                    if (sq.isEmpty()) {
+                        sq = stop.getName() + (itinerary.getCity().isEmpty() ? "" : ", " + itinerary.getCity());
+                    }
+                    stop.setSearchQuery(sq);
+                    stop.setCategory(getStringOrDefault(s, "category", "Wisata"));
+                    stop.setStartTime(getStringOrDefault(s, "startTime", "09:00"));
+                    stop.setEndTime(getStringOrDefault(s, "endTime", "10:00"));
+                    stop.setDurationMinutes(s.has("durationMinutes") ? Math.max(15, s.get("durationMinutes").getAsInt()) : 60);
+                    stop.setEstimatedCost(s.has("estimatedCost") ? Math.max(0L, s.get("estimatedCost").getAsLong()) : 0L);
+                    stop.setNotes(getStringOrDefault(s, "notes", ""));
+                    stop.setStatus(StopStatus.UPCOMING);
+                    stops.add(stop);
+                    idx++;
+                }
+            }
+            itinerary.setStops(stops);
+            return itinerary;
+        } catch (Exception e) {
+            throw new IOException("Format JSON itinerary dari Gemini tidak valid.", e);
+        }
+    }
+
+    @NonNull
+    private static ReplanSuggestion parseReplanSuggestionJson(
+            @NonNull String rawText,
+            @NonNull List<ItineraryStop> fallbackTemplate
+    ) throws IOException {
+        String cleaned = stripMarkdownFences(rawText);
+        try {
+            JsonObject obj = JsonParser.parseString(cleaned).getAsJsonObject();
+            String summary = getStringOrDefault(obj, "reasonSummary", "Jadwal disesuaikan dengan kondisi terkini.");
+            List<ItineraryStop> adjusted = new ArrayList<>();
+            int baseDay = fallbackTemplate.isEmpty() ? 1 : fallbackTemplate.get(0).getDayNumber();
+            if (obj.has("stops") && obj.get("stops").isJsonArray()) {
+                int idx = 1;
+                for (JsonElement el : obj.getAsJsonArray("stops")) {
+                    if (!el.isJsonObject()) continue;
+                    JsonObject s = el.getAsJsonObject();
+                    ItineraryStop stop = new ItineraryStop();
+                    stop.setId("replan_stop_" + System.currentTimeMillis() + "_" + idx);
+                    stop.setDayNumber(baseDay);
+                    stop.setOrder(idx);
+                    stop.setName(getStringOrDefault(s, "name", "Destinasi " + idx));
+                    stop.setSearchQuery(getStringOrDefault(s, "searchQuery", stop.getName()));
+                    stop.setCategory(getStringOrDefault(s, "category", "Wisata"));
+                    stop.setStartTime(getStringOrDefault(s, "startTime", "09:00"));
+                    stop.setEndTime(getStringOrDefault(s, "endTime", "10:00"));
+                    stop.setDurationMinutes(s.has("durationMinutes") ? Math.max(15, s.get("durationMinutes").getAsInt()) : 60);
+                    stop.setEstimatedCost(s.has("estimatedCost") ? Math.max(0L, s.get("estimatedCost").getAsLong()) : 0L);
+                    stop.setNotes(getStringOrDefault(s, "notes", ""));
+                    stop.setStatus(idx == 1 ? StopStatus.ACTIVE : StopStatus.UPCOMING);
+                    adjusted.add(stop);
+                    idx++;
+                }
+            }
+            return new ReplanSuggestion(summary, adjusted);
+        } catch (Exception e) {
+            throw new IOException("Gagal membaca saran penyesuaian dari AI.", e);
+        }
+    }
+
+    @NonNull
+    private static String normalizeTransportMode(@NonNull String raw) {
+        String lower = raw.trim().toLowerCase();
+        switch (lower) {
+            case "drive":
+            case "car":
+            case "mobil":
+                return "drive";
+            case "walk":
+            case "walking":
+            case "jalan kaki":
+                return "walk";
+            case "bicycle":
+            case "bike":
+            case "sepeda":
+                return "bicycle";
+            case "transit":
+            case "public_transport":
+                return "transit";
+            case "motorcycle":
+            case "motor":
+            default:
+                return "motorcycle";
+        }
+    }
+
+    @NonNull
+    private static JsonObject buildTextPartObject(@NonNull String text) {
+        JsonObject obj = new JsonObject();
+        JsonArray parts = new JsonArray();
+        JsonObject part = new JsonObject();
+        part.addProperty("text", text);
+        parts.add(part);
+        obj.add("parts", parts);
+        return obj;
+    }
+
+    @NonNull
+    private static JsonArray buildContentsArray(@NonNull List<ChatMessage> history) {
+        JsonArray contents = new JsonArray();
+        for (ChatMessage msg : history) {
+            JsonObject turn = new JsonObject();
+            turn.addProperty("role", msg.getRole() == ChatMessage.Role.USER ? "user" : "model");
+            JsonArray parts = new JsonArray();
+            JsonObject part = new JsonObject();
+            part.addProperty("text", msg.getText());
+            parts.add(part);
+            turn.add("parts", parts);
+            contents.add(turn);
+        }
+        return contents;
+    }
+
+    @NonNull
+    private static String stripMarkdownFences(@NonNull String raw) {
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            if (firstNewline >= 0) {
+                trimmed = trimmed.substring(firstNewline + 1);
+            }
+            if (trimmed.endsWith("```")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 3);
+            }
+        }
+        return trimmed.trim();
+    }
+
+    @NonNull
+    private static String getStringOrDefault(@NonNull JsonObject obj, @NonNull String key, @NonNull String def) {
+        if (!obj.has(key) || obj.get(key).isJsonNull()) {
+            return def;
+        }
+        return obj.get(key).getAsString();
+    }
+
+    @NonNull
+    private static String extractApiError(@NonNull String body) {
+        try {
+            JsonObject obj = JsonParser.parseString(body).getAsJsonObject();
+            if (obj.has("error")) {
+                return obj.getAsJsonObject("error").get("message").getAsString();
+            }
+        } catch (Exception ignored) {
+        }
+        return body.isEmpty() ? "Unknown error" : body;
+    }
+}

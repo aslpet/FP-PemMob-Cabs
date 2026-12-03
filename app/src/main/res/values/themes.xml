@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.FP_Cabs" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+</resources>
