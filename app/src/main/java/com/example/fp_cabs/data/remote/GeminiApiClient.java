@@ -3,7 +3,7 @@ package com.example.fp_cabs.data.remote;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.example.fp_cabs.BuildConfig;
+import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.model.AiChatResponse;
 import com.example.fp_cabs.model.ChatMessage;
 import com.example.fp_cabs.model.Itinerary;
@@ -31,19 +31,25 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 
 /**
- * OkHttp + Gson client for Gemini 2.5 Flash API (Chat, Structured Itinerary, Mid-Trip Re-plan).
+ * OkHttp + Gson client for Gemini AI via Cloudflare Worker Proxy (Chat, Structured Itinerary, Mid-Trip Re-plan).
  */
 public final class GeminiApiClient {
-    private static final String ENDPOINT =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
     private final OkHttpClient client;
     private final Gson gson;
     private final AppExecutors executors;
+    private final ApiConfigManager apiConfigManager;
+    private final AuthRepository authRepository;
 
-    public GeminiApiClient(@NonNull AppExecutors executors) {
+    public GeminiApiClient(
+            @NonNull AppExecutors executors,
+            @NonNull ApiConfigManager apiConfigManager,
+            @NonNull AuthRepository authRepository
+    ) {
         this.executors = executors;
+        this.apiConfigManager = apiConfigManager;
+        this.authRepository = authRepository;
         this.gson = new Gson();
         this.client = new OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)
@@ -52,18 +58,14 @@ public final class GeminiApiClient {
                 .build();
     }
 
-    public boolean hasApiKey() {
-        return BuildConfig.GEMINI_API_KEY != null && !BuildConfig.GEMINI_API_KEY.trim().isEmpty();
+    public boolean hasProxyConfigured() {
+        return !apiConfigManager.getProxyBaseUrl().isEmpty();
     }
 
     public void sendChatTurn(
             @NonNull List<ChatMessage> history,
             @NonNull ResultCallback<AiChatResponse> callback
     ) {
-        if (!hasApiKey()) {
-            callback.onError("GEMINI_API_KEY belum diisi di local.properties.");
-            return;
-        }
         executors.io().execute(() -> {
             try {
                 String systemPrompt =
@@ -102,10 +104,6 @@ public final class GeminiApiClient {
             @Nullable Double startLat,
             @Nullable Double startLng
     ) throws IOException {
-        if (!hasApiKey()) {
-            throw new IOException("GEMINI_API_KEY belum diisi di local.properties.");
-        }
-
         StringBuilder promptBuilder = new StringBuilder();
         promptBuilder.append("Ubah seluruh percakapan di atas menjadi itinerary perjalanan JSON yang realistis dan terstruktur.\n");
         if (startLocationLabel != null && !startLocationLabel.isEmpty()) {
@@ -118,7 +116,7 @@ public final class GeminiApiClient {
         promptBuilder.append(
                 "Aturan wajib:\n" +
                 "- transportMode harus salah satu dari: drive, motorcycle, walk, bicycle, transit.\n" +
-                "- Setiap stop punya searchQuery yang sangat spesifik beserta nama kota untuk Geoapify Geocoding.\n" +
+                "- Setiap stop punya searchQuery yang sangat spesifik beserta nama kota untuk TomTom Geocoding.\n" +
                 "- startTime & endTime berformat HH:mm, kronologis per dayNumber (1..totalDays).\n" +
                 "- notes boleh diisi tips penting yang ringkas, atau string kosong \"\" jika tidak ada catatan khusus.\n" +
                 "Kembalikan JSON dengan skema:\n" +
@@ -157,10 +155,6 @@ public final class GeminiApiClient {
             @NonNull String city,
             @NonNull String transportMode
     ) throws IOException {
-        if (!hasApiKey()) {
-            throw new IOException("GEMINI_API_KEY belum diisi di local.properties.");
-        }
-
         StringBuilder sb = new StringBuilder();
         sb.append("Pengguna sedang dalam perjalanan di ").append(city)
                 .append(" menggunakan mode ").append(transportMode).append(".\n")
@@ -197,29 +191,66 @@ public final class GeminiApiClient {
 
     @NonNull
     private String executeGenerateContent(@NonNull JsonObject requestBody) throws IOException {
-        Request request = new Request.Builder()
-                .url(ENDPOINT + BuildConfig.GEMINI_API_KEY.trim())
-                .post(RequestBody.create(gson.toJson(requestBody), JSON_MEDIA))
-                .build();
-
-        try (Response response = client.newCall(request).execute()) {
-            String respStr = response.body() != null ? response.body().string() : "";
-            if (!response.isSuccessful()) {
-                throw new IOException("Gemini HTTP " + response.code() + ": " + extractApiError(respStr));
-            }
-            JsonObject root = JsonParser.parseString(respStr).getAsJsonObject();
-            JsonArray candidates = root.getAsJsonArray("candidates");
-            if (candidates == null || candidates.size() == 0) {
-                throw new IOException("Gemini tidak mengembalikan respons.");
-            }
-            JsonObject first = candidates.get(0).getAsJsonObject();
-            JsonObject content = first.getAsJsonObject("content");
-            JsonArray parts = content.getAsJsonArray("parts");
-            if (parts == null || parts.size() == 0) {
-                throw new IOException("Respons Gemini kosong.");
-            }
-            return parts.get(0).getAsJsonObject().get("text").getAsString();
+        String proxyBaseUrl = apiConfigManager.getProxyBaseUrl();
+        if (proxyBaseUrl.isEmpty()) {
+            apiConfigManager.ensureLoadedBlocking(5000L);
+            proxyBaseUrl = apiConfigManager.getProxyBaseUrl();
         }
+        if (proxyBaseUrl.isEmpty()) {
+            throw new IOException("proxy_base_url belum dikonfigurasi di Firebase Remote Config.");
+        }
+
+        String token = authRepository.getIdTokenBlocking(false, 10L);
+        if (token == null || token.trim().isEmpty()) {
+            throw new IOException("Sesi login diperlukan untuk menghubungi Gemini AI.");
+        }
+
+        JsonObject envelope = new JsonObject();
+        envelope.addProperty("model", apiConfigManager.getGeminiModel());
+        JsonArray fallbackArr = new JsonArray();
+        for (String m : apiConfigManager.getGeminiFallbackModels()) {
+            fallbackArr.add(m);
+        }
+        envelope.add("fallbackModels", fallbackArr);
+        envelope.add("payload", requestBody);
+
+        String envelopeJson = gson.toJson(envelope);
+        String url = proxyBaseUrl + "/gemini";
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Request request = new Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer " + token)
+                    .post(RequestBody.create(envelopeJson, JSON_MEDIA))
+                    .build();
+
+            try (Response response = client.newCall(request).execute()) {
+                String respStr = response.body() != null ? response.body().string() : "";
+                if (response.code() == 401 && attempt == 0) {
+                    String refreshed = authRepository.getIdTokenBlocking(true, 10L);
+                    if (refreshed != null && !refreshed.trim().isEmpty()) {
+                        token = refreshed;
+                        continue;
+                    }
+                }
+                if (!response.isSuccessful()) {
+                    throw new IOException("Gemini HTTP " + response.code() + ": " + extractApiError(respStr));
+                }
+                JsonObject root = JsonParser.parseString(respStr).getAsJsonObject();
+                JsonArray candidates = root.getAsJsonArray("candidates");
+                if (candidates == null || candidates.size() == 0) {
+                    throw new IOException("Gemini tidak mengembalikan respons.");
+                }
+                JsonObject first = candidates.get(0).getAsJsonObject();
+                JsonObject content = first.getAsJsonObject("content");
+                JsonArray parts = content.getAsJsonArray("parts");
+                if (parts == null || parts.size() == 0) {
+                    throw new IOException("Respons Gemini kosong.");
+                }
+                return parts.get(0).getAsJsonObject().get("text").getAsString();
+            }
+        }
+        throw new IOException("Gagal menghubungi Gemini AI.");
     }
 
     @NonNull

@@ -11,7 +11,7 @@ import androidx.lifecycle.ViewModel;
 
 import com.example.fp_cabs.data.local.TripPhotoEntity;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
@@ -40,7 +40,7 @@ import java.util.List;
 
 /**
  * Java ViewModel orchestrating GPS, Compass (Accel+Mag), TripNavigationEngine,
- * Geoapify re-routing, Gemini AI Re-plan, and Firestore progress updates.
+ * TomTom re-routing, Gemini AI Re-plan, and Firestore progress updates.
  */
 public final class ActiveTripViewModel extends ViewModel {
     private final AuthRepository authRepository;
@@ -48,7 +48,7 @@ public final class ActiveTripViewModel extends ViewModel {
     private final PhotoRepository photoRepository;
     private final LocationTracker locationTracker;
     private final CompassSensorManager compassManager;
-    private final GeoapifyApiClient geoapifyClient;
+    private final TomTomApiClient tomTomClient;
     private final GeminiApiClient geminiClient;
     private final AppExecutors executors;
     private final TripNavigationEngine engine = new TripNavigationEngine();
@@ -87,7 +87,7 @@ public final class ActiveTripViewModel extends ViewModel {
             @NonNull PhotoRepository photoRepository,
             @NonNull LocationTracker locationTracker,
             @NonNull CompassSensorManager compassManager,
-            @NonNull GeoapifyApiClient geoapifyClient,
+            @NonNull TomTomApiClient tomTomClient,
             @NonNull GeminiApiClient geminiClient,
             @NonNull AppExecutors executors
     ) {
@@ -96,7 +96,7 @@ public final class ActiveTripViewModel extends ViewModel {
         this.photoRepository = photoRepository;
         this.locationTracker = locationTracker;
         this.compassManager = compassManager;
-        this.geoapifyClient = geoapifyClient;
+        this.tomTomClient = tomTomClient;
         this.geminiClient = geminiClient;
         this.executors = executors;
     }
@@ -292,7 +292,7 @@ public final class ActiveTripViewModel extends ViewModel {
                 // Verify geocoding for any new/adjusted stops
                 for (ItineraryStop s : suggestion.getAdjustedStops()) {
                     try {
-                        GeocodedPlace place = geoapifyClient.geocodePlace(s.getSearchQuery(), lat, lng);
+                        GeocodedPlace place = tomTomClient.geocodePlace(s.getSearchQuery(), lat, lng);
                         if (place != null) {
                             s.setLat(place.getLat());
                             s.setLng(place.getLng());
@@ -421,7 +421,7 @@ public final class ActiveTripViewModel extends ViewModel {
         publishState(true, false, false, null);
         executors.io().execute(() -> {
             try {
-                RouteResult route = geoapifyClient.fetchRoute(waypoints, mode);
+                RouteResult route = tomTomClient.fetchRoute(waypoints, mode);
                 executors.runOnMain(() -> {
                     activeRoutePolyline = route.getEncodedPolyline();
                     activeRoutePoints = route.getCoordinates();

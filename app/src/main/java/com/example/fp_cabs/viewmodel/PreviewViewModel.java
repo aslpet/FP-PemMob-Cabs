@@ -6,7 +6,7 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.domain.GeoGeometryUtils;
@@ -32,7 +32,7 @@ import java.util.List;
 public final class PreviewViewModel extends ViewModel {
     private final AuthRepository authRepository;
     private final ItineraryRepository itineraryRepository;
-    private final GeoapifyApiClient geoapifyClient;
+    private final TomTomApiClient tomTomClient;
     private final ItineraryScheduler scheduler;
     private final AppExecutors executors;
 
@@ -51,13 +51,13 @@ public final class PreviewViewModel extends ViewModel {
     public PreviewViewModel(
             @NonNull AuthRepository authRepository,
             @NonNull ItineraryRepository itineraryRepository,
-            @NonNull GeoapifyApiClient geoapifyClient,
+            @NonNull TomTomApiClient tomTomClient,
             @NonNull ItineraryScheduler scheduler,
             @NonNull AppExecutors executors
     ) {
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
-        this.geoapifyClient = geoapifyClient;
+        this.tomTomClient = tomTomClient;
         this.scheduler = scheduler;
         this.executors = executors;
     }
@@ -216,7 +216,7 @@ public final class PreviewViewModel extends ViewModel {
         Double finalBiasLng = biasLng;
         executors.io().execute(() -> {
             try {
-                List<GeocodedPlace> places = geoapifyClient.autocompletePlaces(trimmed, finalBiasLat, finalBiasLng);
+                List<GeocodedPlace> places = tomTomClient.autocompletePlaces(trimmed, finalBiasLat, finalBiasLng);
                 executors.runOnMain(() -> {
                     autocompleteResults = places;
                     publishState(false, false, false, false, null);

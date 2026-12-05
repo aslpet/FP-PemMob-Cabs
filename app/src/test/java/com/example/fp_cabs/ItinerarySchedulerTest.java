@@ -1,8 +1,10 @@
 package com.example.fp_cabs;
 
+import com.example.fp_cabs.data.remote.ApiConfigManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.domain.ItineraryScheduler;
+import com.example.fp_cabs.model.GeocodedPlace;
 import com.example.fp_cabs.model.Itinerary;
 import com.example.fp_cabs.model.ItineraryStop;
 import com.example.fp_cabs.model.RouteResult;
@@ -44,29 +46,86 @@ public class ItinerarySchedulerTest {
     }
 
     @Test
-    public void parseGeoapifyRouteGeoJson_extractsDistanceDurationAndPolyline() throws Exception {
-        String geoJson = "{\n" +
-                "  \"type\": \"FeatureCollection\",\n" +
-                "  \"features\": [{\n" +
-                "    \"type\": \"Feature\",\n" +
-                "    \"properties\": {\n" +
-                "      \"distance\": 4200,\n" +
-                "      \"time\": 840,\n" +
-                "      \"legs\": [{\"distance\": 4200, \"time\": 840}]\n" +
+    public void parseTomTomRouteJson_extractsDistanceDurationLegsAndDeduplicatedPolyline() throws Exception {
+        String tomTomJson = "{\n" +
+                "  \"routes\": [{\n" +
+                "    \"summary\": {\n" +
+                "      \"lengthInMeters\": 4200,\n" +
+                "      \"travelTimeInSeconds\": 840\n" +
                 "    },\n" +
-                "    \"geometry\": {\n" +
-                "      \"type\": \"MultiLineString\",\n" +
-                "      \"coordinates\": [[[112.7378, -7.2345], [112.7412, -7.2410]]]\n" +
-                "    }\n" +
+                "    \"legs\": [\n" +
+                "      {\n" +
+                "        \"summary\": {\"lengthInMeters\": 2000, \"travelTimeInSeconds\": 400},\n" +
+                "        \"points\": [\n" +
+                "          {\"latitude\": -7.9666, \"longitude\": 112.6326},\n" +
+                "          {\"latitude\": -7.9700, \"longitude\": 112.6350}\n" +
+                "        ]\n" +
+                "      },\n" +
+                "      {\n" +
+                "        \"summary\": {\"lengthInMeters\": 2200, \"travelTimeInSeconds\": 440},\n" +
+                "        \"points\": [\n" +
+                "          {\"latitude\": -7.9700, \"longitude\": 112.6350},\n" +
+                "          {\"latitude\": -7.9750, \"longitude\": 112.6400}\n" +
+                "        ]\n" +
+                "      }\n" +
+                "    ]\n" +
                 "  }]\n" +
                 "}";
 
-        RouteResult result = GeoapifyApiClient.parseRouteGeoJson(geoJson);
+        RouteResult result = TomTomApiClient.parseRouteJson(tomTomJson);
         assertEquals(4200, result.getTotalDistanceMeters());
         assertEquals(840, result.getTotalDurationSeconds());
-        assertEquals(1, result.getLegs().size());
-        assertEquals(2, result.getCoordinates().size());
+        assertEquals(2, result.getLegs().size());
+        assertEquals(2000, result.getLegs().get(0).getDistanceMeters());
+        assertEquals(440, result.getLegs().get(1).getDurationSeconds());
+        // Shared junction point (-7.9700, 112.6350) is deduplicated -> 3 points instead of 4
+        assertEquals(3, result.getCoordinates().size());
         assertFalse(result.getEncodedPolyline().isEmpty());
+    }
+
+    @Test
+    public void parseTomTomSearchResults_extractsPoiAndAddressFallback() {
+        String searchJson = "{\n" +
+                "  \"results\": [\n" +
+                "    {\n" +
+                "      \"poi\": {\"name\": \"Bakso President\"},\n" +
+                "      \"address\": {\"freeformAddress\": \"Jl. Batanghari No.5, Malang\"},\n" +
+                "      \"position\": {\"lat\": -7.9625, \"lon\": 112.6371}\n" +
+                "    },\n" +
+                "    {\n" +
+                "      \"address\": {\"freeformAddress\": \"Alun-Alun Merdeka, Malang\"},\n" +
+                "      \"position\": {\"lat\": -7.9826, \"lon\": 112.6308}\n" +
+                "    }\n" +
+                "  ]\n" +
+                "}";
+
+        List<GeocodedPlace> places = TomTomApiClient.parseSearchResults(searchJson);
+        assertEquals(2, places.size());
+        assertEquals("Bakso President", places.get(0).getName());
+        assertEquals("Jl. Batanghari No.5, Malang", places.get(0).getFormattedAddress());
+        assertEquals(-7.9625, places.get(0).getLat(), 0.0001);
+        assertEquals("Alun-Alun Merdeka, Malang", places.get(1).getName());
+    }
+
+    @Test
+    public void mapTransportMode_mapsAppModesToTomTomTravelModes() {
+        assertEquals("car", TomTomApiClient.mapTransportMode("drive"));
+        assertEquals("motorcycle", TomTomApiClient.mapTransportMode("motorcycle"));
+        assertEquals("pedestrian", TomTomApiClient.mapTransportMode("walk"));
+        assertEquals("bicycle", TomTomApiClient.mapTransportMode("bicycle"));
+        assertEquals("bus", TomTomApiClient.mapTransportMode("transit"));
+        assertEquals("motorcycle", TomTomApiClient.mapTransportMode("unknown"));
+    }
+
+    @Test
+    public void apiConfigHelpers_resolveValueNormalizeUrlAndParseCsv() {
+        assertEquals("https://remote.example", ApiConfigManager.resolveValue(" https://remote.example ", "https://local.example", "default"));
+        assertEquals("https://local.example", ApiConfigManager.resolveValue("   ", " https://local.example ", "default"));
+        assertEquals("default", ApiConfigManager.resolveValue("", null, "default"));
+
+        assertEquals("https://proxy.example.workers.dev", ApiConfigManager.normalizeBaseUrl(" https://proxy.example.workers.dev/// "));
+        assertEquals(Arrays.asList("gemini-3.1-flash-lite", "gemini-3.8-flash"),
+                ApiConfigManager.parseCsvList("gemini-3.1-flash-lite, gemini-3.8-flash, gemini-3.1-flash-lite, "));
     }
 
     @Test

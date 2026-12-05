@@ -4,7 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.fp_cabs.data.remote.GeminiApiClient;
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.model.ChatMessage;
 import com.example.fp_cabs.model.DayRoute;
 import com.example.fp_cabs.model.GeocodedPlace;
@@ -24,7 +24,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 
 /**
- * Hybrid Scheduler: Gemini Structured JSON -> Parallel Geoapify Geocoding -> Per-Day Routing -> Time Sync.
+ * Hybrid Scheduler: Gemini Structured JSON -> Parallel TomTom Geocoding -> Per-Day Routing -> Time Sync.
  */
 public final class ItineraryScheduler {
     public enum Stage {
@@ -49,16 +49,16 @@ public final class ItineraryScheduler {
     }
 
     private final GeminiApiClient geminiClient;
-    private final GeoapifyApiClient geoapifyClient;
+    private final TomTomApiClient tomTomClient;
     private final AppExecutors executors;
 
     public ItineraryScheduler(
             @NonNull GeminiApiClient geminiClient,
-            @NonNull GeoapifyApiClient geoapifyClient,
+            @NonNull TomTomApiClient tomTomClient,
             @NonNull AppExecutors executors
     ) {
         this.geminiClient = geminiClient;
-        this.geoapifyClient = geoapifyClient;
+        this.tomTomClient = tomTomClient;
         this.executors = executors;
     }
 
@@ -82,7 +82,7 @@ public final class ItineraryScheduler {
                 Double cityLng = startLng;
                 if (!itinerary.getCity().isEmpty()) {
                     try {
-                        GeocodedPlace cityPlace = geoapifyClient.geocodePlace(itinerary.getCity(), startLat, startLng);
+                        GeocodedPlace cityPlace = tomTomClient.geocodePlace(itinerary.getCity(), startLat, startLng);
                         if (cityPlace != null) {
                             cityLat = cityPlace.getLat();
                             cityLng = cityPlace.getLng();
@@ -135,10 +135,10 @@ public final class ItineraryScheduler {
             tasks.add(() -> {
                 GeocodedPlace found = null;
                 try {
-                    found = geoapifyClient.geocodePlace(stop.getSearchQuery(), biasLat, biasLng);
+                    found = tomTomClient.geocodePlace(stop.getSearchQuery(), biasLat, biasLng);
                     if (found == null && !stop.getName().isEmpty()) {
                         String fallbackQuery = stop.getName() + (itinerary.getCity().isEmpty() ? "" : ", " + itinerary.getCity());
-                        found = geoapifyClient.geocodePlace(fallbackQuery, biasLat, biasLng);
+                        found = tomTomClient.geocodePlace(fallbackQuery, biasLat, biasLng);
                     }
                 } catch (Exception ignored) {
                 }
@@ -208,7 +208,7 @@ public final class ItineraryScheduler {
 
         if (waypoints.size() >= 2) {
             try {
-                RouteResult route = geoapifyClient.fetchRoute(waypoints, itinerary.getTransportMode());
+                RouteResult route = tomTomClient.fetchRoute(waypoints, itinerary.getTransportMode());
                 dayRoute.setDistanceMeters(route.getTotalDistanceMeters());
                 dayRoute.setDurationSeconds(route.getTotalDurationSeconds());
                 dayRoute.setEncodedPolyline(route.getEncodedPolyline());

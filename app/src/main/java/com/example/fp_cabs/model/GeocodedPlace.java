@@ -3,7 +3,7 @@ package com.example.fp_cabs.model;
 import androidx.annotation.NonNull;
 
 /**
- * Result of a Geoapify Geocoding or Autocomplete search.
+ * Result of a TomTom Geocoding or Autocomplete search.
  */
 public final class GeocodedPlace {
     private final String name;

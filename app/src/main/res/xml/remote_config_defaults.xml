@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <entry>
+        <key>proxy_base_url</key>
+        <value></value>
+    </entry>
+    <entry>
+        <key>gemini_model</key>
+        <value>gemini-3.5-flash-lite</value>
+    </entry>
+    <entry>
+        <key>gemini_fallback_models</key>
+        <value>gemini-3.1-flash-lite,gemini-3.8-flash</value>
+    </entry>
+    <entry>
+        <key>tomtom_map_api_key</key>
+        <value></value>
+    </entry>
+    <entry>
+        <key>tomtom_map_style_version</key>
+        <value>22.*</value>
+    </entry>
+</defaultsMap>

@@ -4,7 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * POJO representing the Geoapify route summary and polyline for a single itinerary day.
+ * POJO representing the TomTom route summary and polyline for a single itinerary day.
  */
 public class DayRoute {
     private int dayNumber = 1;

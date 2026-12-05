@@ -31,10 +31,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val geminiKey = localProps.getProperty("GEMINI_API_KEY", "").trim()
-        val geoapifyKey = localProps.getProperty("GEOAPIFY_API_KEY", "").trim()
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
-        buildConfigField("String", "GEOAPIFY_API_KEY", "\"$geoapifyKey\"")
+        val proxyBaseUrl = localProps.getProperty("PROXY_BASE_URL", "").trim()
+        val tomtomMapKey = localProps.getProperty("TOMTOM_MAP_API_KEY", "").trim()
+        buildConfigField("String", "PROXY_BASE_URL", "\"$proxyBaseUrl\"")
+        buildConfigField("String", "TOMTOM_MAP_API_KEY", "\"$tomtomMapKey\"")
     }
 
     buildFeatures {
@@ -80,6 +80,7 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.config)
 
     implementation(libs.maplibre.android)
     implementation(libs.play.services.location)

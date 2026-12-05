@@ -7,7 +7,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Result of a Geoapify Routing API call.
+ * Result of a TomTom Routing API call.
  */
 public final class RouteResult {
     public static final class LegInfo {

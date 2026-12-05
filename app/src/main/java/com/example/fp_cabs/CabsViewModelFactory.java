@@ -6,7 +6,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
@@ -29,7 +29,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     private final PhotoRepository photoRepository;
     private final ThemePreferenceManager themePreferenceManager;
     private final GeminiApiClient geminiApiClient;
-    private final GeoapifyApiClient geoapifyApiClient;
+    private final TomTomApiClient tomTomApiClient;
     private final ItineraryScheduler itineraryScheduler;
     private final LocationTracker locationTracker;
     private final CompassSensorManager compassSensorManager;
@@ -41,7 +41,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             @NonNull PhotoRepository photoRepository,
             @NonNull ThemePreferenceManager themePreferenceManager,
             @NonNull GeminiApiClient geminiApiClient,
-            @NonNull GeoapifyApiClient geoapifyApiClient,
+            @NonNull TomTomApiClient tomTomApiClient,
             @NonNull ItineraryScheduler itineraryScheduler,
             @NonNull LocationTracker locationTracker,
             @NonNull CompassSensorManager compassSensorManager,
@@ -52,7 +52,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
         this.photoRepository = photoRepository;
         this.themePreferenceManager = themePreferenceManager;
         this.geminiApiClient = geminiApiClient;
-        this.geoapifyApiClient = geoapifyApiClient;
+        this.tomTomApiClient = tomTomApiClient;
         this.itineraryScheduler = itineraryScheduler;
         this.locationTracker = locationTracker;
         this.compassSensorManager = compassSensorManager;
@@ -70,7 +70,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             return (T) new ChatPlannerViewModel(geminiApiClient, itineraryScheduler, itineraryRepository, locationTracker);
         }
         if (modelClass.isAssignableFrom(PreviewViewModel.class)) {
-            return (T) new PreviewViewModel(authRepository, itineraryRepository, geoapifyApiClient, itineraryScheduler, executors);
+            return (T) new PreviewViewModel(authRepository, itineraryRepository, tomTomApiClient, itineraryScheduler, executors);
         }
         if (modelClass.isAssignableFrom(ActiveTripViewModel.class)) {
             return (T) new ActiveTripViewModel(
@@ -79,7 +79,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
                     photoRepository,
                     locationTracker,
                     compassSensorManager,
-                    geoapifyApiClient,
+                    tomTomApiClient,
                     geminiApiClient,
                     executors
             );

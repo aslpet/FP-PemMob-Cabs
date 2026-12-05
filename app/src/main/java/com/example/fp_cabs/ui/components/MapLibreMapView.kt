@@ -8,6 +8,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,7 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.fp_cabs.BuildConfig
+import com.example.fp_cabs.CabsApp
 import com.example.fp_cabs.domain.GeoGeometryUtils
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.StopStatus
@@ -86,12 +88,18 @@ fun MapLibreMapView(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDark = LocalIsDarkTheme.current
-    val hasGeoapifyKey = BuildConfig.GEOAPIFY_API_KEY.isNotBlank()
+    val app = context.applicationContext as CabsApp
+    val configState by app.apiConfigManager.configLiveData.observeAsState()
+    val tomTomMapKey = configState?.tomTomMapApiKey.orEmpty()
+    val styleVersion = configState?.tomTomMapStyleVersion?.ifBlank { "22.*" } ?: "22.*"
+    val hasTomTomKey = tomTomMapKey.isNotBlank()
 
-    val styleUrl = remember(isDark, hasGeoapifyKey) {
-        if (hasGeoapifyKey) {
-            val styleName = if (isDark) "dark-matter" else "osm-bright"
-            "https://maps.geoapify.com/v1/styles/$styleName/style.json?apiKey=${BuildConfig.GEOAPIFY_API_KEY.trim()}"
+    val styleUrl = remember(isDark, hasTomTomKey, tomTomMapKey, styleVersion) {
+        if (hasTomTomKey) {
+            val encodedKey = Uri.encode(tomTomMapKey)
+            val mapStyle = if (isDark) "2/basic_street-dark" else "2/basic_street-light"
+            val poiStyle = if (isDark) "2/poi_dark" else "2/poi_light"
+            "https://api.tomtom.com/style/1/style/$styleVersion?key=$encodedKey&map=$mapStyle&poi=$poiStyle"
         } else {
             "https://demotiles.maplibre.org/style.json"
         }
@@ -196,7 +204,7 @@ fun MapLibreMapView(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (!hasGeoapifyKey) {
+        if (!hasTomTomKey) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
@@ -206,7 +214,7 @@ fun MapLibreMapView(
                     .padding(top = 12.dp, start = 16.dp, end = 16.dp)
             ) {
                 Text(
-                    text = "GEOAPIFY_API_KEY belum diisi — menampilkan peta demo",
+                    text = "TOMTOM_MAP_API_KEY belum dikonfigurasi di Firebase — menampilkan peta demo",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

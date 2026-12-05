@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 
 import com.example.fp_cabs.model.UserProfile;
 import com.example.fp_cabs.util.ResultCallback;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.auth.FirebaseAuth;
@@ -14,8 +15,12 @@ import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.GetTokenResult;
 import com.google.firebase.auth.UserProfileChangeRequest;
 import com.google.firebase.firestore.FirebaseFirestore;
+
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Handles Firebase Email/Password authentication and user profile persistence.
@@ -144,6 +149,28 @@ public final class AuthRepository {
                             });
                 })
                 .addOnFailureListener(e -> callback.onError(mapFirebaseError(e)));
+    }
+
+    @Nullable
+    public String getIdTokenBlocking(boolean forceRefresh, long timeoutSeconds) throws IOException {
+        FirebaseAuth auth = getAuthOrNull();
+        FirebaseUser user = auth != null ? auth.getCurrentUser() : null;
+        if (user == null) {
+            return null;
+        }
+        try {
+            GetTokenResult result = Tasks.await(
+                    user.getIdToken(forceRefresh),
+                    Math.max(1L, timeoutSeconds),
+                    TimeUnit.SECONDS
+            );
+            return result != null ? result.getToken() : null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Pengambilan token sesi dibatalkan.", e);
+        } catch (Exception e) {
+            throw new IOException("Gagal mengambil Firebase ID Token.", e);
+        }
     }
 
     public void logout() {

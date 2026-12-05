@@ -1,0 +1,39 @@
+{
+  "parameters": {
+    "proxy_base_url": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Base URL Cloudflare Worker API Gateway (cabs-api-proxy)",
+      "valueType": "STRING"
+    },
+    "gemini_model": {
+      "defaultValue": {
+        "value": "gemini-3.5-flash-lite"
+      },
+      "description": "Model utama Gemini API yang diteruskan ke proxy",
+      "valueType": "STRING"
+    },
+    "gemini_fallback_models": {
+      "defaultValue": {
+        "value": "gemini-3.1-flash-lite,gemini-3.8-flash"
+      },
+      "description": "Daftar model cadangan Gemini dipisah koma saat 429/503/404",
+      "valueType": "STRING"
+    },
+    "tomtom_map_api_key": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "TomTom API key khusus Map Display Vector Style di MapLibre",
+      "valueType": "STRING"
+    },
+    "tomtom_map_style_version": {
+      "defaultValue": {
+        "value": "22.*"
+      },
+      "description": "Versi TomTom Map Display Merged Style untuk MapLibre",
+      "valueType": "STRING"
+    }
+  }
+}

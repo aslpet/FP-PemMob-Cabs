@@ -7,8 +7,9 @@ import androidx.annotation.NonNull;
 import com.example.fp_cabs.data.local.AppLocalDatabase;
 import com.example.fp_cabs.data.local.LocalPhotoStorage;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
+import com.example.fp_cabs.data.remote.ApiConfigManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
-import com.example.fp_cabs.data.remote.GeoapifyApiClient;
+import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
@@ -29,8 +30,9 @@ public class CabsApp extends Application {
     private AuthRepository authRepository;
     private ItineraryRepository itineraryRepository;
     private PhotoRepository photoRepository;
+    private ApiConfigManager apiConfigManager;
     private GeminiApiClient geminiApiClient;
-    private GeoapifyApiClient geoapifyApiClient;
+    private TomTomApiClient tomTomApiClient;
     private ItineraryScheduler itineraryScheduler;
     private LocationTracker locationTracker;
     private CompassSensorManager compassSensorManager;
@@ -56,9 +58,12 @@ public class CabsApp extends Application {
                 executors
         );
 
-        geminiApiClient = new GeminiApiClient(executors);
-        geoapifyApiClient = new GeoapifyApiClient();
-        itineraryScheduler = new ItineraryScheduler(geminiApiClient, geoapifyApiClient, executors);
+        apiConfigManager = new ApiConfigManager(this);
+        apiConfigManager.initialize();
+
+        geminiApiClient = new GeminiApiClient(executors, apiConfigManager, authRepository);
+        tomTomApiClient = new TomTomApiClient(apiConfigManager, authRepository);
+        itineraryScheduler = new ItineraryScheduler(geminiApiClient, tomTomApiClient, executors);
 
         locationTracker = new LocationTracker(this);
         compassSensorManager = new CompassSensorManager(this);
@@ -70,7 +75,7 @@ public class CabsApp extends Application {
                 photoRepository,
                 themePreferenceManager,
                 geminiApiClient,
-                geoapifyApiClient,
+                tomTomApiClient,
                 itineraryScheduler,
                 locationTracker,
                 compassSensorManager,
@@ -91,5 +96,10 @@ public class CabsApp extends Application {
     @NonNull
     public AuthRepository getAuthRepository() {
         return authRepository;
+    }
+
+    @NonNull
+    public ApiConfigManager getApiConfigManager() {
+        return apiConfigManager;
     }
 }
