@@ -36,7 +36,24 @@ import okhttp3.Response;
 public final class GeminiApiClient {
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
+    /** Jenis permintaan, diteruskan ke proxy sebagai "requestKind" untuk memilih batas waktu. */
+    private enum RequestKind {
+        /** Balasan chat singkat. */
+        CHAT("chat"),
+        /** Output JSON besar (finalisasi itinerary, replan); bisa butuh puluhan detik. */
+        ITINERARY("itinerary");
+
+        private final String wireName;
+
+        RequestKind(String wireName) {
+            this.wireName = wireName;
+        }
+    }
+
+    /** Untuk chat. readTimeout harus lebih besar dari CHAT_GEMINI_TIMING.totalBudgetMs di proxy (38 detik). */
     private final OkHttpClient client;
+    /** Untuk itinerary/replan. readTimeout harus lebih besar dari LONG_GEMINI_TIMING.totalBudgetMs (90 detik). */
+    private final OkHttpClient longClient;
     private final Gson gson;
     private final AppExecutors executors;
     private final ApiConfigManager apiConfigManager;
@@ -55,6 +72,9 @@ public final class GeminiApiClient {
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(45, TimeUnit.SECONDS)
                 .writeTimeout(45, TimeUnit.SECONDS)
+                .build();
+        this.longClient = client.newBuilder()
+                .readTimeout(100, TimeUnit.SECONDS)
                 .build();
     }
 
@@ -87,7 +107,7 @@ public final class GeminiApiClient {
                 genConfig.addProperty("temperature", 0.7);
                 body.add("generationConfig", genConfig);
 
-                String rawText = executeGenerateContent(body);
+                String rawText = executeGenerateContent(body, RequestKind.CHAT);
                 AiChatResponse parsed = parseChatResponse(rawText);
                 executors.runOnMain(() -> callback.onSuccess(parsed));
             } catch (Exception e) {
@@ -142,7 +162,7 @@ public final class GeminiApiClient {
         genConfig.addProperty("temperature", 0.3);
         body.add("generationConfig", genConfig);
 
-        String rawText = executeGenerateContent(body);
+        String rawText = executeGenerateContent(body, RequestKind.ITINERARY);
         return parseItineraryJson(rawText);
     }
 
@@ -185,12 +205,15 @@ public final class GeminiApiClient {
         genConfig.addProperty("temperature", 0.4);
         body.add("generationConfig", genConfig);
 
-        String rawText = executeGenerateContent(body);
+        String rawText = executeGenerateContent(body, RequestKind.ITINERARY);
         return parseReplanSuggestionJson(rawText, remainingStops);
     }
 
     @NonNull
-    private String executeGenerateContent(@NonNull JsonObject requestBody) throws IOException {
+    private String executeGenerateContent(
+            @NonNull JsonObject requestBody,
+            @NonNull RequestKind kind
+    ) throws IOException {
         String proxyBaseUrl = apiConfigManager.getProxyBaseUrl();
         if (proxyBaseUrl.isEmpty()) {
             apiConfigManager.ensureLoadedBlocking(5000L);
@@ -213,6 +236,8 @@ public final class GeminiApiClient {
         }
         envelope.add("fallbackModels", fallbackArr);
         envelope.add("payload", requestBody);
+        envelope.addProperty("requestKind", kind.wireName);
+        OkHttpClient httpClient = kind == RequestKind.CHAT ? client : longClient;
 
         String envelopeJson = gson.toJson(envelope);
         String url = proxyBaseUrl + "/gemini";
@@ -224,7 +249,7 @@ public final class GeminiApiClient {
                     .post(RequestBody.create(envelopeJson, JSON_MEDIA))
                     .build();
 
-            try (Response response = client.newCall(request).execute()) {
+            try (Response response = httpClient.newCall(request).execute()) {
                 String respStr = response.body() != null ? response.body().string() : "";
                 if (response.code() == 401 && attempt == 0) {
                     String refreshed = authRepository.getIdTokenBlocking(true, 10L);

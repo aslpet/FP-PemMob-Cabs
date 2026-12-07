@@ -1,11 +1,12 @@
 import { AuthError, verifyFirebaseIdToken } from './auth.ts';
-import { handleGeminiProxy } from './gemini.ts';
+import { handleGeminiProxy, type GeminiTiming } from './gemini.ts';
 import { handleTomTomRoute, handleTomTomSearch } from './tomtom.ts';
 import type { WorkerEnv } from './types.ts';
 
 export interface HandlerDeps {
   verifyToken?: typeof verifyFirebaseIdToken;
   fetcher?: typeof fetch;
+  geminiTiming?: GeminiTiming;
 }
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -39,7 +40,7 @@ export function createHandler(deps: HandlerDeps = {}) {
       );
 
       if (request.method === 'POST' && url.pathname === '/gemini') {
-        return await handleGeminiProxy(request, env, uid, fetcher);
+        return await handleGeminiProxy(request, env, uid, fetcher, deps.geminiTiming);
       }
 
       if (request.method === 'GET' && url.pathname === '/tomtom/search') {
