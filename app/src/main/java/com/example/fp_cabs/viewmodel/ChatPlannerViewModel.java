@@ -1,6 +1,7 @@
 package com.example.fp_cabs.viewmodel;
 
 import android.location.Location;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -18,6 +19,7 @@ import com.example.fp_cabs.model.Itinerary;
 import com.example.fp_cabs.sensor.LocationTracker;
 import com.example.fp_cabs.util.OneTimeEvent;
 import com.example.fp_cabs.util.ResultCallback;
+import com.example.fp_cabs.util.UserFacingErrors;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -29,6 +31,16 @@ import java.util.Locale;
  * Java ViewModel driving the 3-stage adaptive AI Chat Planner and Hybrid Scheduler finalization.
  */
 public final class ChatPlannerViewModel extends ViewModel {
+    private static final String TAG = "ChatPlannerViewModel";
+
+    /** Aksi terakhir yang gagal, untuk tombol "Coba lagi". */
+    private enum FailedAction {
+        NONE,
+        SEND,
+        FINALIZE,
+        GPS
+    }
+
     private final GeminiApiClient geminiClient;
     private final ItineraryScheduler scheduler;
     private final ItineraryRepository itineraryRepository;
@@ -41,6 +53,7 @@ public final class ChatPlannerViewModel extends ViewModel {
     private List<String> currentQuickReplies = Collections.emptyList();
     private boolean suggestGps = false;
     private boolean readyToFinalize = false;
+    private FailedAction failedAction = FailedAction.NONE;
     @Nullable
     private String startPointLabel;
     @Nullable
@@ -72,6 +85,7 @@ public final class ChatPlannerViewModel extends ViewModel {
     }
 
     public void resetChat() {
+        failedAction = FailedAction.NONE;
         conversation.clear();
         startPointLabel = null;
         startLat = null;
@@ -110,6 +124,15 @@ public final class ChatPlannerViewModel extends ViewModel {
                 null,
                 System.currentTimeMillis()
         ));
+        requestAiReply();
+    }
+
+    /**
+     * Meminta balasan AI untuk percakapan saat ini. Dipakai oleh sendMessage dan retry,
+     * sehingga "Coba lagi" tidak menambahkan pesan user yang sama dua kali.
+     */
+    private void requestAiReply() {
+        failedAction = FailedAction.NONE;
         currentQuickReplies = Collections.emptyList();
         publishState(true, false, null, null);
 
@@ -131,12 +154,16 @@ public final class ChatPlannerViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, null, errorMessage);
+                Log.w(TAG, "Chat turn failed: " + errorMessage);
+                failedAction = FailedAction.SEND;
+                publishState(false, false, null,
+                        UserFacingErrors.fromRaw(errorMessage, "AI gagal membalas. Coba lagi."));
             }
         });
     }
 
     public void attachCurrentGpsStartPoint() {
+        failedAction = FailedAction.NONE;
         locationTracker.getCurrentLocationOnce(new ResultCallback<>() {
             @Override
             public void onSuccess(@NonNull Location location) {
@@ -148,6 +175,8 @@ public final class ChatPlannerViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
+                // Pesan dari LocationTracker sudah berbahasa Indonesia, jadi tidak perlu dipetakan.
+                failedAction = FailedAction.GPS;
                 publishState(false, false, null, errorMessage);
             }
         });
@@ -157,6 +186,7 @@ public final class ChatPlannerViewModel extends ViewModel {
         if (!readyToFinalize) {
             return;
         }
+        failedAction = FailedAction.NONE;
         publishState(false, true, ItineraryScheduler.Stage.AI_SCHEDULING.getLabel(), null);
 
         scheduler.buildFinalItinerary(
@@ -175,13 +205,47 @@ public final class ChatPlannerViewModel extends ViewModel {
 
                     @Override
                     public void onError(@NonNull String errorMessage) {
-                        publishState(false, false, null, errorMessage);
+                        Log.w(TAG, "Finalize itinerary failed: " + errorMessage);
+                        failedAction = FailedAction.FINALIZE;
+                        publishState(false, false, null,
+                                UserFacingErrors.fromRaw(errorMessage, "Gagal menyusun itinerary. Coba lagi."));
                     }
                 }
         );
     }
 
+    /** Mengulang aksi terakhir yang gagal (kirim chat, susun itinerary, atau ambil lokasi GPS). */
+    public void retry() {
+        ChatUiState current = uiState.getValue();
+        if (current != null && (current.isAiThinking() || current.isFinalizing())) {
+            return;
+        }
+        FailedAction action = failedAction;
+        failedAction = FailedAction.NONE;
+        switch (action) {
+            case SEND:
+                if (!conversation.isEmpty()
+                        && conversation.get(conversation.size() - 1).getRole() == ChatMessage.Role.USER) {
+                    requestAiReply();
+                } else {
+                    clearError();
+                }
+                break;
+            case FINALIZE:
+                finalizeItinerary();
+                break;
+            case GPS:
+                attachCurrentGpsStartPoint();
+                break;
+            case NONE:
+            default:
+                clearError();
+                break;
+        }
+    }
+
     public void clearError() {
+        failedAction = FailedAction.NONE;
         ChatUiState current = uiState.getValue();
         if (current != null && current.getErrorMessage() != null) {
             publishState(current.isAiThinking(), current.isFinalizing(), current.getFinalizingStageLabel(), null);
@@ -205,7 +269,8 @@ public final class ChatPlannerViewModel extends ViewModel {
                 startPointLabel,
                 startLat,
                 startLng,
-                error
+                error,
+                error != null && failedAction != FailedAction.NONE
         ));
     }
 }

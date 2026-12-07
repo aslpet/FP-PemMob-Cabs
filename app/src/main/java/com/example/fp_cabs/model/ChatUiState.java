@@ -26,6 +26,7 @@ public final class ChatUiState {
     private final Double startLng;
     @Nullable
     private final String errorMessage;
+    private final boolean retryAvailable;
 
     public ChatUiState(
             @NonNull List<ChatMessage> messages,
@@ -38,7 +39,8 @@ public final class ChatUiState {
             @Nullable String startPointLabel,
             @Nullable Double startLat,
             @Nullable Double startLng,
-            @Nullable String errorMessage
+            @Nullable String errorMessage,
+            boolean retryAvailable
     ) {
         this.messages = Collections.unmodifiableList(messages);
         this.quickReplies = Collections.unmodifiableList(quickReplies);
@@ -51,6 +53,7 @@ public final class ChatUiState {
         this.startLat = startLat;
         this.startLng = startLng;
         this.errorMessage = errorMessage;
+        this.retryAvailable = retryAvailable;
     }
 
     @NonNull
@@ -102,5 +105,10 @@ public final class ChatUiState {
     @Nullable
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    /** True jika error terakhir berasal dari aksi yang bisa diulang lewat tombol "Coba lagi". */
+    public boolean isRetryAvailable() {
+        return retryAvailable;
     }
 }

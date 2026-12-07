@@ -1,16 +1,19 @@
 package com.example.fp_cabs.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +35,8 @@ import com.example.fp_cabs.ui.album.TripRecapScreen
 import com.example.fp_cabs.ui.auth.LoginScreen
 import com.example.fp_cabs.ui.auth.RegisterScreen
 import com.example.fp_cabs.ui.chat.ChatPlannerScreen
+import com.example.fp_cabs.ui.components.FloatingNavBar
+import com.example.fp_cabs.ui.components.FloatingNavItem
 import com.example.fp_cabs.ui.preview.PreviewItineraryScreen
 import com.example.fp_cabs.ui.profile.ProfileScreen
 import com.example.fp_cabs.ui.trip.ActiveTripScreen
@@ -42,6 +47,7 @@ import com.example.fp_cabs.viewmodel.AuthViewModel
 import com.example.fp_cabs.viewmodel.ChatPlannerViewModel
 import com.example.fp_cabs.viewmodel.PreviewViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNavGraph(authViewModel: AuthViewModel) {
     val context = LocalContext.current
@@ -62,6 +68,15 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
         Screen.Profile.route
     )
 
+    val isImeVisible = WindowInsets.isImeVisible
+    val bottomNavItems = remember {
+        listOf(
+            FloatingNavItem(Screen.Planner.route, "Planner", Icons.Rounded.AutoAwesome),
+            FloatingNavItem(Screen.Album.route, "Album", Icons.Rounded.PhotoLibrary),
+            FloatingNavItem(Screen.Profile.route, "Profil", Icons.Rounded.PersonOutline)
+        )
+    }
+
     var cameraLat by remember { mutableDoubleStateOf(0.0) }
     var cameraLng by remember { mutableDoubleStateOf(0.0) }
 
@@ -75,44 +90,22 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
 
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    NavigationBarItem(
-                        selected = currentRoute == Screen.Planner.route,
-                        onClick = {
-                            navController.navigate(Screen.Planner.route) {
-                                popUpTo(Screen.Planner.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        },
-                        icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                        label = { Text("Planner") }
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Screen.Album.route,
-                        onClick = {
-                            navController.navigate(Screen.Album.route) {
-                                popUpTo(Screen.Planner.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        },
-                        icon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
-                        label = { Text("Album") }
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Screen.Profile.route,
-                        onClick = {
-                            navController.navigate(Screen.Profile.route) {
-                                popUpTo(Screen.Planner.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
-                        },
-                        icon = { Icon(Icons.Rounded.PersonOutline, contentDescription = null) },
-                        label = { Text("Profile") }
-                    )
-                }
+            // Disembunyikan saat keyboard terbuka supaya ruang mengetik di chat lebih lega.
+            AnimatedVisibility(
+                visible = showBottomBar && !isImeVisible,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                FloatingNavBar(
+                    items = bottomNavItems,
+                    currentRoute = currentRoute,
+                    onItemClick = { item ->
+                        navController.navigate(item.route) {
+                            popUpTo(Screen.Planner.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
         }
     ) { outerPadding ->
@@ -172,6 +165,7 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                         onFinalizeItinerary = { chatVm.finalizeItinerary() },
                         onResetChat = { chatVm.resetChat() },
                         onClearError = { chatVm.clearError() },
+                        onRetry = { chatVm.retry() },
                         outerPadding = outerPadding
                     )
                 }
