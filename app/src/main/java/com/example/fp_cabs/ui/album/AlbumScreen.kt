@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -98,6 +99,13 @@ fun AlbumScreen(
                 onClick = { selectedTab = 1 },
                 text = { Text("Selesai (${uiState.finishedItineraries.size})") }
             )
+        }
+
+        // Galat dari ViewModel (gagal memuat/menghapus) sebelumnya tidak pernah ditampilkan.
+        val errorMessage = uiState.errorMessage
+        var dismissedError by remember(errorMessage) { mutableStateOf(false) }
+        if (errorMessage != null && !dismissedError) {
+            AlbumErrorBanner(message = errorMessage, onDismiss = { dismissedError = true })
         }
 
         if (selectedTab == 0) {
@@ -443,6 +451,39 @@ private fun EmptyAlbumState(
                 Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumErrorBanner(message: String, onDismiss: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDismiss) {
+                Text("Tutup", color = MaterialTheme.colorScheme.error)
             }
         }
     }

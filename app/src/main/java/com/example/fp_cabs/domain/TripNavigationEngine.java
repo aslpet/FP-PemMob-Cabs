@@ -8,10 +8,15 @@ import com.example.fp_cabs.model.ItineraryStatus;
 import com.example.fp_cabs.model.ItineraryStop;
 import com.example.fp_cabs.model.StopStatus;
 
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -23,6 +28,11 @@ public final class TripNavigationEngine {
     public static final long OFF_ROUTE_SUSTAINED_MS = 10_000L;
     public static final long REROUTE_COOLDOWN_MS = 20_000L;
     public static final int LATE_THRESHOLD_MINUTES = 15;
+    /**
+     * Kalau tanggal jadwal tidak diketahui, keterlambatan lebih dari ini dianggap bukan terlambat
+     * sungguhan (misalnya trip sedang dicoba di jam/hari lain), jadi dialog tidak dimunculkan.
+     */
+    public static final int UNKNOWN_DATE_MAX_LATE_MINUTES = 180;
 
     public enum AdvanceOutcome {
         NEXT_STOP,
@@ -61,6 +71,7 @@ public final class TripNavigationEngine {
         offRouteStartTimeMs = -1L;
     }
 
+    /** Sama seperti overload lengkap, dengan anggapan hari aktif memang dijadwalkan hari ini. */
     @NonNull
     public LocationEvalResult evaluateLocation(
             double userLat,
@@ -70,6 +81,26 @@ public final class TripNavigationEngine {
             int etaMinutes,
             int nowMinutesOfDay,
             long nowEpochMs
+    ) {
+        return evaluateLocation(userLat, userLng, targetStop, activeRoutePolyline,
+                etaMinutes, nowMinutesOfDay, nowEpochMs, Boolean.TRUE);
+    }
+
+    /**
+     * @param scheduledToday TRUE bila hari aktif dijadwalkan hari ini, FALSE bila bukan (deteksi
+     *                       terlambat dimatikan), null bila tanggal tidak diketahui (deteksi tetap
+     *                       jalan, tapi keterlambatan &gt; {@link #UNKNOWN_DATE_MAX_LATE_MINUTES} diabaikan).
+     */
+    @NonNull
+    public LocationEvalResult evaluateLocation(
+            double userLat,
+            double userLng,
+            @NonNull ItineraryStop targetStop,
+            @NonNull List<double[]> activeRoutePolyline,
+            int etaMinutes,
+            int nowMinutesOfDay,
+            long nowEpochMs,
+            @Nullable Boolean scheduledToday
     ) {
         double distToTarget = GeoGeometryUtils.haversineDistanceMeters(
                 userLat, userLng, targetStop.getLat(), targetStop.getLng()
@@ -102,13 +133,41 @@ public final class TripNavigationEngine {
         int scheduledStartMin = GeoGeometryUtils.parseTimeToMinutes(targetStop.getStartTime());
         int projectedArrivalMin = nowMinutesOfDay + Math.max(0, etaMinutes);
         int lateBy = projectedArrivalMin - scheduledStartMin;
+        boolean lateCheckApplies = Boolean.TRUE.equals(scheduledToday)
+                || (scheduledToday == null && lateBy <= UNKNOWN_DATE_MAX_LATE_MINUTES);
+        if (!lateCheckApplies) {
+            lateBy = 0;
+        }
         boolean runningLate = false;
-        if (lateBy > LATE_THRESHOLD_MINUTES && !latePromptedStopIds.contains(targetStop.getId())) {
+        if (lateCheckApplies && lateBy > LATE_THRESHOLD_MINUTES && !latePromptedStopIds.contains(targetStop.getId())) {
             latePromptedStopIds.add(targetStop.getId());
             runningLate = true;
         }
 
         return new LocationEvalResult(distToTarget, arrived, offRoute, Math.max(0, lateBy), runningLate);
+    }
+
+    /**
+     * Apakah hari ke-{@code dayNumber} dari trip yang mulai {@code startDate} (format yyyy-MM-dd)
+     * jatuh pada tanggal {@code now}. Mengembalikan null bila startDate kosong atau tidak valid.
+     */
+    @Nullable
+    public static Boolean isDayScheduledOn(@Nullable String startDate, int dayNumber, @NonNull Calendar now) {
+        if (startDate == null || startDate.trim().isEmpty()) return null;
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        fmt.setLenient(false);
+        Date start;
+        try {
+            start = fmt.parse(startDate.trim());
+        } catch (ParseException e) {
+            return null;
+        }
+        if (start == null) return null;
+        Calendar day = Calendar.getInstance(now.getTimeZone());
+        day.setTime(start);
+        day.add(Calendar.DAY_OF_YEAR, Math.max(0, dayNumber - 1));
+        return day.get(Calendar.YEAR) == now.get(Calendar.YEAR)
+                && day.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR);
     }
 
     /**

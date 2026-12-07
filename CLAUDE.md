@@ -89,13 +89,14 @@ lalu memandu perjalanannya secara real-time (GPS, kompas, kamera). Package: `com
    atau proxy mati.
 2. `PreviewViewModel.recalculateAffectedDay`: hasil hitung ulang rute menimpa `workingItinerary`
    dengan salinan lama, sehingga editan selama loading (notes, jam) hilang.
-3. `TripNavigationEngine.evaluateLocation`: deteksi terlambat hanya membandingkan jam, tidak
-   memperhatikan tanggal. Trip yang diuji di jam berbeda dari jadwal langsung memunculkan dialog
-   "terlambat", dan ini rawan terjadi saat demo.
-4. `ItineraryScheduler`: lokasi yang gagal di-geocode diberi koordinat pusat kota, lalu tetap
+3. `ItineraryScheduler`: lokasi yang gagal di-geocode diberi koordinat pusat kota, lalu tetap
    ikut dihitung dalam rute, sehingga polyline melenceng.
-5. `AppNavGraph`: `popUpTo(Screen.Album.route)` saat membuka Recap tidak berefek kalau Album
+4. `AppNavGraph`: `popUpTo(Screen.Album.route)` saat membuka Recap tidak berefek kalau Album
    tidak ada di back stack, sehingga tombol Back kembali ke Active Trip yang sudah selesai.
+
+Sudah diperbaiki: deteksi "terlambat" di `TripNavigationEngine.evaluateLocation` kini hanya aktif
+kalau hari aktif memang dijadwalkan hari ini (`startDate` + nomor hari, lewat `isDayScheduledOn`).
+Kalau `startDate` kosong atau tidak valid, keterlambatan lebih dari 180 menit diabaikan.
 
 ## Fokus tim saat ini
 

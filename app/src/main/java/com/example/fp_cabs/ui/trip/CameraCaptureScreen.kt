@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,7 @@ fun CameraCaptureScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val haptics = rememberCabsHaptics()
 
     var hasPermission by remember {
         mutableStateOf(
@@ -206,6 +208,7 @@ fun CameraCaptureScreen(
                 Surface(
                     onClick = {
                         if (!isCapturing) {
+                            haptics.tick()
                             isCapturing = true
                             cameraManager.capturePhoto(
                                 uid,
@@ -218,6 +221,7 @@ fun CameraCaptureScreen(
                                 object : ResultCallback<TripPhotoEntity> {
                                     override fun onSuccess(result: TripPhotoEntity) {
                                         isCapturing = false
+                                        haptics.success()
                                         Toast.makeText(context, "Foto tersimpan ke Album Recap", Toast.LENGTH_SHORT).show()
                                         onNavigateBack()
                                     }

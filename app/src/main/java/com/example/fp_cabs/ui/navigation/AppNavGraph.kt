@@ -1,7 +1,12 @@
 package com.example.fp_cabs.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -23,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -47,6 +53,68 @@ import com.example.fp_cabs.viewmodel.AlbumViewModel
 import com.example.fp_cabs.viewmodel.AuthViewModel
 import com.example.fp_cabs.viewmodel.ChatPlannerViewModel
 import com.example.fp_cabs.viewmodel.PreviewViewModel
+
+// ---- Transisi antar layar ----
+// Tab (Planner/Perjalanan/Profil) dan layar auth cukup memudar cepat. Layar detail
+// (Preview, Active Trip, Kamera, Recap) masuk dari kanan, sementara layar di belakangnya
+// bergeser sedikit (parallax) lalu kembali saat Back.
+
+private const val FADE_MS = 200
+private const val SLIDE_MS = 280
+
+private val detailRoutes = setOf(
+    Screen.Preview.route,
+    Screen.ActiveTrip.route,
+    Screen.Camera.route,
+    Screen.Recap.route
+)
+
+private fun NavBackStackEntry.isDetail(): Boolean = destination.route in detailRoutes
+
+private fun quickFadeIn(): EnterTransition = fadeIn(tween(FADE_MS))
+private fun quickFadeOut(): ExitTransition = fadeOut(tween(FADE_MS))
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(): EnterTransition =
+    if (targetState.isDetail()) {
+        slideIntoContainer(
+            AnimatedContentTransitionScope.SlideDirection.Start,
+            tween(SLIDE_MS, easing = FastOutSlowInEasing)
+        ) + fadeIn(tween(SLIDE_MS))
+    } else {
+        quickFadeIn()
+    }
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(): ExitTransition =
+    if (targetState.isDetail()) {
+        slideOutOfContainer(
+            AnimatedContentTransitionScope.SlideDirection.Start,
+            tween(SLIDE_MS, easing = FastOutSlowInEasing),
+            targetOffset = { it / 4 }
+        ) + fadeOut(tween(SLIDE_MS))
+    } else {
+        quickFadeOut()
+    }
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopEnter(): EnterTransition =
+    if (initialState.isDetail()) {
+        slideIntoContainer(
+            AnimatedContentTransitionScope.SlideDirection.End,
+            tween(SLIDE_MS, easing = FastOutSlowInEasing),
+            initialOffset = { it / 4 }
+        ) + fadeIn(tween(SLIDE_MS))
+    } else {
+        quickFadeIn()
+    }
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopExit(): ExitTransition =
+    if (initialState.isDetail()) {
+        slideOutOfContainer(
+            AnimatedContentTransitionScope.SlideDirection.End,
+            tween(SLIDE_MS, easing = FastOutSlowInEasing)
+        ) + fadeOut(tween(SLIDE_MS))
+    } else {
+        quickFadeOut()
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -120,7 +188,11 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                 isLoggedIn -> Screen.Planner.route
                 !onboardingSeen -> Screen.Onboarding.route
                 else -> Screen.Login.route
-            }
+            },
+            enterTransition = { navEnter() },
+            exitTransition = { navExit() },
+            popEnterTransition = { navPopEnter() },
+            popExitTransition = { navPopExit() }
         ) {
             composable(Screen.Onboarding.route) {
                 OnboardingScreen(

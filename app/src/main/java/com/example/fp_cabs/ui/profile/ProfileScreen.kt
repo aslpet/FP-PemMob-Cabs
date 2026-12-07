@@ -294,7 +294,7 @@ private fun StatTile(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = tint.copy(alpha = 0.12f),
                 modifier = Modifier.size(36.dp)
             ) {

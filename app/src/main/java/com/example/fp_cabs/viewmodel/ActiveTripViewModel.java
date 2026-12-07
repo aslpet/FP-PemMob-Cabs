@@ -181,6 +181,10 @@ public final class ActiveTripViewModel extends ViewModel {
 
         Calendar cal = Calendar.getInstance();
         int nowMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        // Deteksi terlambat hanya berlaku kalau hari aktif memang dijadwalkan hari ini.
+        Boolean scheduledToday = TripNavigationEngine.isDayScheduledOn(
+                workingItinerary.getStartDate(), workingItinerary.getCurrentDayNumber(), cal
+        );
         TripNavigationEngine.LocationEvalResult eval = engine.evaluateLocation(
                 userLat,
                 userLng,
@@ -188,7 +192,8 @@ public final class ActiveTripViewModel extends ViewModel {
                 activeRoutePoints,
                 etaMinutes,
                 nowMinutes,
-                System.currentTimeMillis()
+                System.currentTimeMillis(),
+                scheduledToday
         );
         distanceToActiveMeters = eval.distanceToTargetMeters;
         if (etaMinutes == 0 && distanceToActiveMeters > 0) {

@@ -28,6 +28,12 @@ import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
 import com.example.fp_cabs.util.Formatters
 
+/**
+ * Animasi "menggambar" rute di peta Preview. Ganti ke false untuk mematikannya
+ * (rute langsung tampil utuh seperti sebelumnya).
+ */
+private const val ANIMATE_ROUTE_DRAW = true
+
 @Composable
 fun MapPreviewTab(
     itinerary: Itinerary,
@@ -77,6 +83,7 @@ fun MapPreviewTab(
             stops = stopsToDisplay,
             routes = routesToDisplay,
             followUser = false,
+            animateRouteDraw = ANIMATE_ROUTE_DRAW,
             modifier = Modifier.fillMaxSize()
         )
 

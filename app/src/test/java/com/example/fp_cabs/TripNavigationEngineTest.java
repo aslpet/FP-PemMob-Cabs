@@ -9,12 +9,14 @@ import com.example.fp_cabs.model.StopStatus;
 import org.junit.Test;
 
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class TripNavigationEngineTest {
@@ -126,5 +128,66 @@ public class TripNavigationEngineTest {
         assertEquals(TripNavigationEngine.AdvanceOutcome.TRIP_COMPLETED, out2);
         assertEquals(ItineraryStatus.FINISHED, itin.getStatus());
         assertNotNull(itin.getFinishedAt());
+    }
+
+    private static ItineraryStop lateStop(String id) {
+        ItineraryStop stop = new ItineraryStop();
+        stop.setId(id);
+        stop.setLat(-7.2500);
+        stop.setLng(112.7500);
+        stop.setStartTime("09:00");
+        return stop;
+    }
+
+    @Test
+    public void evaluateLocation_lateOnlyWhenDayIsScheduledToday() {
+        TripNavigationEngine engine = new TripNavigationEngine();
+        // 09:30 + ETA 10 = 09:40, 40 minutes behind a 09:00 stop; user is far from the stop.
+        int now = 9 * 60 + 30;
+
+        TripNavigationEngine.LocationEvalResult notToday = engine.evaluateLocation(
+                -7.30, 112.75, lateStop("a"), Collections.emptyList(), 10, now, 1000L, Boolean.FALSE);
+        assertFalse(notToday.runningLateTriggered);
+        assertEquals(0, notToday.lateMinutes);
+
+        TripNavigationEngine.LocationEvalResult today = engine.evaluateLocation(
+                -7.30, 112.75, lateStop("b"), Collections.emptyList(), 10, now, 1000L, Boolean.TRUE);
+        assertTrue(today.runningLateTriggered);
+        assertEquals(40, today.lateMinutes);
+    }
+
+    @Test
+    public void evaluateLocation_unknownDateIgnoresImplausibleDelay() {
+        TripNavigationEngine engine = new TripNavigationEngine();
+        // 40 minutes late with unknown date: still a real delay.
+        assertTrue(engine.evaluateLocation(-7.30, 112.75, lateStop("a"), Collections.emptyList(),
+                10, 9 * 60 + 30, 1000L, null).runningLateTriggered);
+        // 6+ hours late with unknown date: treated as testing off-schedule.
+        assertFalse(engine.evaluateLocation(-7.30, 112.75, lateStop("b"), Collections.emptyList(),
+                10, 15 * 60, 1000L, null).runningLateTriggered);
+    }
+
+    @Test
+    public void isDayScheduledOn_comparesStartDatePlusDayOffset() {
+        Calendar now = Calendar.getInstance();
+        now.set(2026, Calendar.DECEMBER, 8, 10, 0, 0);
+
+        assertEquals(Boolean.TRUE, TripNavigationEngine.isDayScheduledOn("2026-12-08", 1, now));
+        assertEquals(Boolean.TRUE, TripNavigationEngine.isDayScheduledOn("2026-12-07", 2, now));
+        assertEquals(Boolean.TRUE, TripNavigationEngine.isDayScheduledOn("2026-12-31", 1,
+                withDate(now, 2026, Calendar.DECEMBER, 31)));
+        assertEquals(Boolean.TRUE, TripNavigationEngine.isDayScheduledOn("2026-12-31", 2,
+                withDate(now, 2027, Calendar.JANUARY, 1)));
+        assertEquals(Boolean.FALSE, TripNavigationEngine.isDayScheduledOn("2026-12-08", 2, now));
+        assertEquals(Boolean.FALSE, TripNavigationEngine.isDayScheduledOn("2026-12-20", 1, now));
+        assertNull(TripNavigationEngine.isDayScheduledOn("", 1, now));
+        assertNull(TripNavigationEngine.isDayScheduledOn("besok", 1, now));
+        assertNull(TripNavigationEngine.isDayScheduledOn(null, 1, now));
+    }
+
+    private static Calendar withDate(Calendar base, int year, int month, int day) {
+        Calendar c = (Calendar) base.clone();
+        c.set(year, month, day);
+        return c;
     }
 }

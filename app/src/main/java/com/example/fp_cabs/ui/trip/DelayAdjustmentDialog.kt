@@ -1,7 +1,6 @@
 package com.example.fp_cabs.ui.trip
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.fp_cabs.model.ReplanSuggestion
+import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 
 @Composable
@@ -70,7 +70,7 @@ fun DelayAdjustmentDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Terlambat ~$delayMinutes menit dari jadwal",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = cabsColors.warning
                         )
                     }
@@ -129,13 +129,16 @@ private fun OptionCard(
     borderColor: Color,
     onClick: () -> Unit
 ) {
+    val haptics = rememberCabsHaptics()
     Surface(
+        onClick = {
+            haptics.tick()
+            onClick()
+        },
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),

@@ -1,5 +1,6 @@
 package com.example.fp_cabs.ui.chat
 
+import com.example.fp_cabs.ui.components.staggeredAppear
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -207,6 +208,7 @@ fun ChatPlannerScreen(
                                 uiState.isSuggestGpsStartPoint() &&
                                 uiState.startPointLabel == null
                             AiMessageBubble(
+                                messageId = msg.id,
                                 text = msg.text,
                                 maxWidth = aiBubbleMaxWidth,
                                 quickReplies = if (isLatest) uiState.quickReplies else emptyList(),
@@ -374,6 +376,7 @@ private fun UserMessageBubble(text: String, maxWidth: Dp) {
 
 @Composable
 private fun AiMessageBubble(
+    messageId: String,
     text: String,
     maxWidth: Dp,
     quickReplies: List<String>,
@@ -399,16 +402,23 @@ private fun AiMessageBubble(
             )
             if (hasOptions) {
                 Spacer(modifier = Modifier.size(2.dp))
+                // Pilihan jawaban muncul satu per satu, sekali saja per pesan.
+                val offset = if (showGpsOption) 1 else 0
                 if (showGpsOption) {
                     SuggestionOption(
                         text = "Gunakan lokasi GPS saya",
                         leadingIcon = Icons.Rounded.LocationOn,
                         emphasized = true,
-                        onClick = onGpsOption
+                        onClick = onGpsOption,
+                        modifier = Modifier.staggeredAppear(key = "${messageId}_gps", index = 0)
                     )
                 }
-                quickReplies.forEach { reply ->
-                    SuggestionOption(text = reply, onClick = { onQuickReply(reply) })
+                quickReplies.forEachIndexed { i, reply ->
+                    SuggestionOption(
+                        text = reply,
+                        onClick = { onQuickReply(reply) },
+                        modifier = Modifier.staggeredAppear(key = "${messageId}_qr_$i", index = i + offset)
+                    )
                 }
             }
         }
@@ -420,7 +430,8 @@ private fun SuggestionOption(
     text: String,
     onClick: () -> Unit,
     leadingIcon: ImageVector? = null,
-    emphasized: Boolean = false
+    emphasized: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val borderColor = if (emphasized) {
         MaterialTheme.colorScheme.primary
@@ -429,7 +440,7 @@ private fun SuggestionOption(
     }
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(OptionShape)
             .dashedBorder(color = borderColor, cornerRadius = 12.dp)

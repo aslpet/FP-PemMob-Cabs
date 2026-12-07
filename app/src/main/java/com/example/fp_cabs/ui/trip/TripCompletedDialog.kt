@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.StopStatus
+import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
 
@@ -51,6 +52,9 @@ fun TripCompletedDialog(
     } else {
         "–"
     }
+
+    val haptics = rememberCabsHaptics()
+    LaunchedEffect(Unit) { haptics.success() }
 
     // Ikon "meletup" sekali saat dialog muncul.
     val iconScale = remember { Animatable(0.3f) }

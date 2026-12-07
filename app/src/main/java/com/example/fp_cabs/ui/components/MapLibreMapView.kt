@@ -17,8 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +76,10 @@ private const val LYR_USER_PUCK = "cabs-user-puck"
 private const val IMG_CONE = "cabs-img-cone"
 private const val IMG_PUCK = "cabs-img-puck"
 
+/** Lama animasi "menggambar" rute, dan jumlah maksimum pembaruan sumber GeoJSON selama itu. */
+private const val ROUTE_DRAW_DURATION_MS = 900L
+private const val ROUTE_DRAW_MAX_UPDATES = 36
+
 @Composable
 fun MapLibreMapView(
     stops: List<ItineraryStop>,
@@ -83,6 +90,7 @@ fun MapLibreMapView(
     followUser: Boolean = false,
     compassRotateMap: Boolean = false,
     cameraRecenterTrigger: Int = 0,
+    animateRouteDraw: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -136,6 +144,40 @@ fun MapLibreMapView(
         }
     }
 
+    // Animasi rute: setiap kali data rute berubah (atau style dimuat ulang), garis digambar
+    // bertahap dari awal ke akhir. Efek otomatis dibatalkan saat data baru datang atau layar ditutup.
+    val routesKey = remember(routes) {
+        routes.joinToString("|") { "${it.dayNumber}:${it.isActiveSegment}:${it.encodedPolyline.hashCode()}" }
+    }
+    if (animateRouteDraw) {
+        LaunchedEffect(routesKey, loadedStyle) {
+            val style = loadedStyle ?: return@LaunchedEffect
+            val parsed = parseRoutes(routes)
+            val reduceMotion = Settings.Global.getFloat(
+                context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            ) == 0f
+            if (!reduceMotion && parsed.isNotEmpty()) {
+                val frameStep = ROUTE_DRAW_DURATION_MS / ROUTE_DRAW_MAX_UPDATES
+                var startNanos = -1L
+                var lastDrawMs = -frameStep
+                while (true) {
+                    val now = withFrameNanos { it }
+                    if (startNanos < 0L) startNanos = now
+                    val elapsedMs = (now - startNanos) / 1_000_000L
+                    if (elapsedMs >= ROUTE_DRAW_DURATION_MS) break
+                    if (elapsedMs - lastDrawMs >= frameStep) {
+                        lastDrawMs = elapsedMs
+                        val t = elapsedMs.toFloat() / ROUTE_DRAW_DURATION_MS
+                        // Ease-out: cepat di awal, melambat di ujung.
+                        val eased = 1f - (1f - t) * (1f - t)
+                        setRoutesOnStyle(style, parsed, eased)
+                    }
+                }
+            }
+            setRoutesOnStyle(style, parsed, 1f)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         AndroidView(
             factory = {
@@ -164,7 +206,9 @@ fun MapLibreMapView(
                 }
 
                 val style = loadedStyle ?: return@AndroidView
-                updateRoutesOnStyle(style, routes)
+                if (!animateRouteDraw) {
+                    setRoutesOnStyle(style, parseRoutes(routes), 1f)
+                }
                 updateStopsOnStyle(style, stops)
                 updateUserAndConeOnStyle(style, userLat, userLng, azimuthDeg)
 
@@ -215,7 +259,7 @@ fun MapLibreMapView(
             ) {
                 Text(
                     text = "TOMTOM_MAP_API_KEY belum dikonfigurasi di Firebase — menampilkan peta demo",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
@@ -275,19 +319,27 @@ private fun initMapLayers(style: Style) {
     )
 }
 
-private fun updateRoutesOnStyle(style: Style, routes: List<MapRouteLine>) {
+private class ParsedRoute(val route: MapRouteLine, val points: List<Point>)
+
+private fun parseRoutes(routes: List<MapRouteLine>): List<ParsedRoute> =
+    routes.mapNotNull { route ->
+        val pts = GeoGeometryUtils.parsePolylineJson(route.encodedPolyline)
+        if (pts.size >= 2) ParsedRoute(route, pts.map { Point.fromLngLat(it[1], it[0]) }) else null
+    }
+
+/** Menggambar rute; [fraction] < 1 hanya menampilkan bagian awal tiap garis (untuk animasi). */
+private fun setRoutesOnStyle(style: Style, routes: List<ParsedRoute>, fraction: Float) {
     val source = style.getSourceAs<GeoJsonSource>(SRC_ROUTES) ?: return
     val features = mutableListOf<Feature>()
-    routes.forEach { route ->
-        val pts = GeoGeometryUtils.parsePolylineJson(route.encodedPolyline)
-        if (pts.size >= 2) {
-            val linePts = pts.map { Point.fromLngLat(it[1], it[0]) }
-            val feat = Feature.fromGeometry(LineString.fromLngLats(linePts))
-            val hex = MultiDayRouteHex[(route.dayNumber - 1).coerceAtLeast(0) % MultiDayRouteHex.size]
-            feat.addStringProperty("color", hex)
-            feat.addNumberProperty("opacity", if (route.isActiveSegment) 0.95f else 0.45f)
-            features.add(feat)
-        }
+    routes.forEach { parsed ->
+        val all = parsed.points
+        val count = if (fraction >= 1f) all.size else (all.size * fraction).toInt().coerceIn(2, all.size)
+        val feat = Feature.fromGeometry(LineString.fromLngLats(if (count == all.size) all else all.subList(0, count)))
+        val route = parsed.route
+        val hex = MultiDayRouteHex[(route.dayNumber - 1).coerceAtLeast(0) % MultiDayRouteHex.size]
+        feat.addStringProperty("color", hex)
+        feat.addNumberProperty("opacity", if (route.isActiveSegment) 0.95f else 0.45f)
+        features.add(feat)
     }
     source.setGeoJson(FeatureCollection.fromFeatures(features))
 }

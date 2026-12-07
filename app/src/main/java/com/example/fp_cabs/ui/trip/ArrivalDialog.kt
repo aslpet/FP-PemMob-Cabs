@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.fp_cabs.model.ItineraryStop
+import androidx.compose.runtime.LaunchedEffect
+import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +54,9 @@ fun ArrivalDialog(
     val context = LocalContext.current
     val cabsColors = LocalCabsColors.current
     val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    val haptics = rememberCabsHaptics()
+    // Getar sekali saat tiba, baik terdeteksi GPS maupun ditandai manual.
+    LaunchedEffect(stop.id) { haptics.success() }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(

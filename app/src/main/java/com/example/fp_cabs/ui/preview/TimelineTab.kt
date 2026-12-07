@@ -1,5 +1,6 @@
 package com.example.fp_cabs.ui.preview
 
+import com.example.fp_cabs.ui.components.staggeredAppear
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,14 +100,17 @@ fun TimelineTab(
 
         itemsIndexed(filteredStops, key = { _, s -> s.id }) { idx, stop ->
             val nextSameDay = filteredStops.getOrNull(idx + 1)?.takeIf { it.dayNumber == stop.dayNumber }
-            TimelineStopCard(
-                stop = stop,
-                nextStopTravel = nextSameDay,
-                transportMode = itinerary.transportMode,
-                isEditable = isEditable,
-                showDayLabel = itinerary.totalDays > 1 && selectedDay == 0,
-                onClick = { onEditStop(stop) }
-            )
+            // Kartu muncul berurutan saat itinerary pertama kali dibuka.
+            Box(modifier = Modifier.staggeredAppear(key = "timeline_${stop.id}", index = idx)) {
+                TimelineStopCard(
+                    stop = stop,
+                    nextStopTravel = nextSameDay,
+                    transportMode = itinerary.transportMode,
+                    isEditable = isEditable,
+                    showDayLabel = itinerary.totalDays > 1 && selectedDay == 0,
+                    onClick = { onEditStop(stop) }
+                )
+            }
         }
 
         if (isEditable) {

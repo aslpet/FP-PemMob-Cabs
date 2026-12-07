@@ -1,7 +1,6 @@
 package com.example.fp_cabs.ui.album
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -346,10 +345,11 @@ private fun PhotoGridCard(
     }
 
     Surface(
+        onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = modifier.clickable { onClick() }
+        modifier = modifier
     ) {
         Column {
             AsyncImage(

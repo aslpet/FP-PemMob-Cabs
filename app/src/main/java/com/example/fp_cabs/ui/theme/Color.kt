@@ -12,7 +12,7 @@ val LightTextPrimary = Color(0xFF18181B)
 val LightTextSecondary = Color(0xFF52525B)
 val LightTextMuted = Color(0xFF71717A)
 
-val LightPrimary = Color(0xFF0D9488)
+val LightPrimary = Color(0xFF0F766E)
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightPrimaryContainer = Color(0xFFCCFBF1)
 val LightOnPrimaryContainer = Color(0xFF115E59)

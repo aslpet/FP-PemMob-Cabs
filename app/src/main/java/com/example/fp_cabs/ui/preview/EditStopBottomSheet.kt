@@ -169,7 +169,7 @@ fun EditStopBottomSheet(
             )
             Text(
                 text = "Catatan ini muncul saat kamu tiba di tempat ini. Kalau dikosongkan, akan muncul tombol 'Cari tempat ini'.",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -234,9 +234,9 @@ fun AddPlaceBottomSheet(
                     for (d in 1..totalDays) {
                         val selected = targetDay == d
                         Surface(
+                            onClick = { targetDay = d },
                             shape = RoundedCornerShape(50),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.clickable { targetDay = d }
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = "Hari $d",
