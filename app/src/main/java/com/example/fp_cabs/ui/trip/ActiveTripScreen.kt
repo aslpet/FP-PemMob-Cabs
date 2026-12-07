@@ -8,8 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,15 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,7 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,14 +57,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.fp_cabs.domain.GeoGeometryUtils
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.ReplanSuggestion
 import com.example.fp_cabs.model.TripEvent
@@ -78,7 +76,6 @@ import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.OneTimeEvent
-import com.example.fp_cabs.util.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -180,9 +177,16 @@ fun ActiveTripScreen(
     val itinerary = uiState.itinerary
     val activeStop = uiState.activeStop
 
+    val density = LocalDensity.current
+    var guidanceHeightPx by remember { mutableIntStateOf(0) }
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Handle sheet (±48dp) + panel panduan + area gesture bar.
+    val sheetPeekHeight = if (guidanceHeightPx == 0) 220.dp
+        else with(density) { guidanceHeightPx.toDp() } + 48.dp + navBarBottom
+
     BottomSheetScaffold(
         scaffoldState = scaffoldState,
-        sheetPeekHeight = 164.dp,
+        sheetPeekHeight = sheetPeekHeight,
         sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         sheetContainerColor = MaterialTheme.colorScheme.surface,
         sheetContent = {
@@ -190,67 +194,33 @@ fun ActiveTripScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                if (activeStop != null) {
-                    Text(
-                        text = activeStop.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Jadwal ${activeStop.startTime} – ${activeStop.endTime} · ETA ${uiState.etaMinutes} mnt",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onManualArrived,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(1.2f)
-                        ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sudah Sampai", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onSkipStop,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(0.9f)
-                        ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("Lewati", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = onOpenDelayDialog,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            modifier = Modifier.weight(0.9f)
-                        ) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text("Telat", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
+                // Bagian ini yang terlihat saat sheet tertutup; tingginya diukur untuk sheetPeekHeight.
+                Column(modifier = Modifier.onSizeChanged { guidanceHeightPx = it.height }) {
+                    if (activeStop != null) {
+                        TripGuidancePanel(
+                            uiState = uiState,
+                            activeStop = activeStop,
+                            onManualArrived = onManualArrived,
+                            onSkipStop = onSkipStop,
+                            onOpenDelayDialog = onOpenDelayDialog
+                        )
+                    } else if (itinerary != null && !uiState.isLoading) {
+                        Text(
+                            text = "Semua destinasi hari ini sudah selesai.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Timeline Hari Ini",
+                    text = "Jadwal hari ini",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -259,8 +229,9 @@ fun ActiveTripScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState())
+                        .padding(bottom = 16.dp)
                 ) {
                     CompactTimeline(stops = uiState.activeDayStops)
                 }
@@ -272,7 +243,9 @@ fun ActiveTripScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (itinerary != null) {
+            } else if (itinerary == null) {
+                TripLoadError(message = uiState.errorMessage, onNavigateBack = onNavigateBack)
+            } else {
                 val routes = listOf(
                     MapRouteLine(
                         dayNumber = itinerary.currentDayNumber,
@@ -315,27 +288,30 @@ fun ActiveTripScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = onNavigateBack) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                val dayPrefix = if (itinerary.totalDays > 1) "Hari ${itinerary.currentDayNumber} · " else ""
+                                val stopIndex = uiState.activeDayStops.indexOfFirst { it.id == activeStop?.id }
+                                val progress = buildList {
+                                    if (itinerary.totalDays > 1) add("Hari ${itinerary.currentDayNumber}")
+                                    if (stopIndex >= 0) add("Tujuan ${stopIndex + 1} dari ${uiState.activeDayStops.size}")
+                                }.joinToString(" · ").ifEmpty { "Perjalanan aktif" }
                                 Text(
-                                    text = "${dayPrefix}Menuju: ${activeStop?.name ?: itinerary.title}",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    text = progress,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = activeStop?.name ?: itinerary.title,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                                val distStr = Formatters.distance(uiState.distanceToActiveMeters.toDouble())
-                                val compassStr = GeoGeometryUtils.formatCardinalDirection(uiState.azimuthDeg)
-                                Text(
-                                    text = "$distStr · ETA ${uiState.etaMinutes} mnt · $compassStr",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             Box {
@@ -347,7 +323,7 @@ fun ActiveTripScreen(
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Akhiri Perjalanan", color = MaterialTheme.colorScheme.error) },
+                                        text = { Text("Akhiri perjalanan", color = MaterialTheme.colorScheme.error) },
                                         onClick = {
                                             menuExpanded = false
                                             showEarlyFinishConfirm = true
@@ -366,7 +342,7 @@ fun ActiveTripScreen(
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         ) {
                             Text(
-                                text = "Menghitung ulang rute...",
+                                text = "Menghitung ulang rute…",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cabsColors.warning,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -386,8 +362,8 @@ fun ActiveTripScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Izin lokasi GPS dibutuhkan untuk navigasi real-time.",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "Izinkan akses lokasi supaya Cabs bisa memandu perjalananmu.",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -412,7 +388,7 @@ fun ActiveTripScreen(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 184.dp),
+                        .padding(end = 16.dp, bottom = sheetPeekHeight + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.End
                 ) {
@@ -457,7 +433,7 @@ fun ActiveTripScreen(
 
             LoadingOverlay(
                 visible = uiState.isAiReplanning,
-                message = "Meminta Gemini AI menyusun ulang jadwal..."
+                message = "AI sedang menyusun ulang jadwalmu…"
             )
         }
     }
@@ -545,8 +521,8 @@ fun ActiveTripScreen(
     if (showEarlyFinishConfirm) {
         AlertDialog(
             onDismissRequest = { showEarlyFinishConfirm = false },
-            title = { Text("Akhiri Perjalanan Sekarang?") },
-            text = { Text("Destinasi yang belum dikunjungi akan ditandai dilewati, dan foto yang sudah diambil tetap tersimpan di Album Recap.") },
+            title = { Text("Akhiri perjalanan sekarang?") },
+            text = { Text("Destinasi yang belum dikunjungi akan ditandai dilewati. Foto yang sudah kamu ambil tetap tersimpan.") },
             confirmButton = {
                 TextButton(
                     onClick = {

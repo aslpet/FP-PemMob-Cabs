@@ -36,6 +36,17 @@ public class FormattersTest {
     }
 
     @Test
+    public void dateRange_collapsesSharedMonthAndYear() {
+        assertEquals("12 Des 2026", Formatters.dateRange("2026-12-12", null));
+        assertEquals("12 Des 2026", Formatters.dateRange("2026-12-12", "2026-12-12"));
+        assertEquals("12–14 Des 2026", Formatters.dateRange("2026-12-12", "2026-12-14"));
+        assertEquals("30 Nov – 2 Des 2026", Formatters.dateRange("2026-11-30", "2026-12-02"));
+        assertEquals("31 Des 2026 – 1 Jan 2027", Formatters.dateRange("2026-12-31", "2027-01-01"));
+        assertEquals("", Formatters.dateRange("", null));
+        assertEquals("", Formatters.dateRange("besok", null));
+    }
+
+    @Test
     public void transportMode_translatesKnownCodes() {
         assertEquals("Motor", Formatters.transportMode("motorcycle"));
         assertEquals("Mobil", Formatters.transportMode("drive"));

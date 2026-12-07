@@ -99,6 +99,19 @@ public final class GeoGeometryUtils {
     }
 
     /**
+     * Initial bearing (great-circle) from point 1 to point 2, in degrees clockwise from true north [0, 360).
+     */
+    public static float initialBearingDeg(double lat1, double lng1, double lat2, double lng2) {
+        double phi1 = Math.toRadians(lat1);
+        double phi2 = Math.toRadians(lat2);
+        double dLambda = Math.toRadians(lng2 - lng1);
+        double y = Math.sin(dLambda) * Math.cos(phi2);
+        double x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+        double deg = Math.toDegrees(Math.atan2(y, x));
+        return (float) ((deg + 360.0) % 360.0);
+    }
+
+    /**
      * Signed shortest angular difference from currentDeg to targetDeg in [-180, 180].
      */
     public static float shortestAngleDelta(float currentDeg, float targetDeg) {

@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -72,6 +73,57 @@ public final class Formatters {
                 return "Transportasi umum";
             default:
                 return mode;
+        }
+    }
+
+    private static final String[] MONTHS = {
+            "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    };
+
+    /**
+     * Rentang tanggal ISO ("2026-12-12") → "12 Des 2026", "12–14 Des 2026", "30 Nov – 2 Des 2026".
+     * Mengembalikan "" kalau tanggal mulai tidak valid.
+     */
+    @NonNull
+    public static String dateRange(@Nullable String startIso, @Nullable String endIso) {
+        int[] start = parseIsoDate(startIso);
+        if (start == null) {
+            return "";
+        }
+        int[] end = parseIsoDate(endIso);
+        if (end == null || Arrays.equals(start, end)) {
+            return start[2] + " " + MONTHS[start[1] - 1] + " " + start[0];
+        }
+        if (start[0] == end[0] && start[1] == end[1]) {
+            return start[2] + "–" + end[2] + " " + MONTHS[end[1] - 1] + " " + end[0];
+        }
+        if (start[0] == end[0]) {
+            return start[2] + " " + MONTHS[start[1] - 1] + " – " + end[2] + " " + MONTHS[end[1] - 1] + " " + end[0];
+        }
+        return start[2] + " " + MONTHS[start[1] - 1] + " " + start[0]
+                + " – " + end[2] + " " + MONTHS[end[1] - 1] + " " + end[0];
+    }
+
+    /** "2026-12-12" → {2026, 12, 12}; null kalau formatnya tidak sesuai. */
+    @Nullable
+    private static int[] parseIsoDate(@Nullable String iso) {
+        if (iso == null) {
+            return null;
+        }
+        String[] parts = iso.trim().split("-");
+        if (parts.length != 3) {
+            return null;
+        }
+        try {
+            int year = Integer.parseInt(parts[0]);
+            int month = Integer.parseInt(parts[1]);
+            int day = Integer.parseInt(parts[2]);
+            if (month < 1 || month > 12 || day < 1 || day > 31) {
+                return null;
+            }
+            return new int[]{year, month, day};
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

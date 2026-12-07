@@ -73,7 +73,13 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = LightOutlineStrong,
     error = LightError,
     onError = Color.White,
-    errorContainer = LightErrorContainer
+    errorContainer = LightErrorContainer,
+    // Tanpa ini dialog, menu dan sheet memakai warna bawaan Material (ungu muda).
+    surfaceContainerLowest = LightSurface,
+    surfaceContainerLow = LightSurface,
+    surfaceContainer = LightSurface,
+    surfaceContainerHigh = LightSurface,
+    surfaceContainerHighest = LightSurfaceVariant
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -95,7 +101,12 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = DarkOutlineStrong,
     error = DarkError,
     onError = Color.Black,
-    errorContainer = DarkErrorContainer
+    errorContainer = DarkErrorContainer,
+    surfaceContainerLowest = DarkBackground,
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurface,
+    surfaceContainerHigh = DarkSurfaceVariant,
+    surfaceContainerHighest = DarkSurfaceVariant
 )
 
 private val CabsShapes = Shapes(

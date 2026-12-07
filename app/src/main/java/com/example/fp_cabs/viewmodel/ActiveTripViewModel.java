@@ -32,6 +32,7 @@ import com.example.fp_cabs.sensor.LocationTracker;
 import com.example.fp_cabs.util.AppExecutors;
 import com.example.fp_cabs.util.OneTimeEvent;
 import com.example.fp_cabs.util.ResultCallback;
+import com.example.fp_cabs.util.UserFacingErrors;
 
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -136,7 +137,8 @@ public final class ActiveTripViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, false, errorMessage);
+                publishState(false, false, false,
+                        UserFacingErrors.fromRaw(errorMessage, "Perjalanan gagal dimuat. Coba buka lagi."));
             }
         });
     }

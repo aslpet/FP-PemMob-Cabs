@@ -24,9 +24,11 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,12 +49,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.fp_cabs.model.AlbumUiState
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.ItineraryStatus
-import com.example.fp_cabs.ui.theme.LocalCabsColors
+import com.example.fp_cabs.ui.components.RouteThumbnail
+import com.example.fp_cabs.ui.components.StartTripConfirmDialog
+import com.example.fp_cabs.util.Formatters
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +73,7 @@ fun AlbumScreen(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var itineraryToDelete by remember { mutableStateOf<Itinerary?>(null) }
+    var itineraryToStart by remember { mutableStateOf<Itinerary?>(null) }
 
     Column(
         modifier = Modifier
@@ -112,7 +118,11 @@ fun AlbumScreen(
                         SavedItineraryCard(
                             itinerary = item,
                             onPreviewClick = { onOpenPreview(item.id) },
-                            onStartClick = { onStartOrResumeTrip(item.id) },
+                            onStartClick = {
+                                // Melanjutkan tidak perlu konfirmasi; memulai tidak bisa dibatalkan.
+                                if (item.status == ItineraryStatus.IN_PROGRESS) onStartOrResumeTrip(item.id)
+                                else itineraryToStart = item
+                            },
                             onDeleteClick = { itineraryToDelete = item }
                         )
                     }
@@ -145,12 +155,23 @@ fun AlbumScreen(
         }
     }
 
+    itineraryToStart?.let { target ->
+        StartTripConfirmDialog(
+            tripTitle = target.title,
+            onConfirm = {
+                itineraryToStart = null
+                onStartOrResumeTrip(target.id)
+            },
+            onDismiss = { itineraryToStart = null }
+        )
+    }
+
     if (itineraryToDelete != null) {
         val target = itineraryToDelete!!
         AlertDialog(
             onDismissRequest = { itineraryToDelete = null },
-            title = { Text("Hapus Itinerary?") },
-            text = { Text("\"${target.title}\" beserta foto lokal terkait akan dihapus permanen.") },
+            title = { Text("Hapus itinerary ini?") },
+            text = { Text("\"${target.title}\" dan foto-fotonya di HP ini akan dihapus permanen.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -175,101 +196,84 @@ private fun SavedItineraryCard(
     onStartClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    val cabsColors = LocalCabsColors.current
     val isInProgress = itinerary.status == ItineraryStatus.IN_PROGRESS
-    var menuExpanded by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(CardShape)
             .clickable { onPreviewClick() }
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isInProgress) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = cabsColors.warningContainer
-                    ) {
-                        Text(
-                            text = "Sedang berjalan · Hari ${itinerary.currentDayNumber}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cabsColors.warning,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                } else {
-                    Text(
-                        text = itinerary.city.ifBlank { "Rencana Perjalanan" },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Opsi")
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.DeleteOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onDeleteClick()
-                            }
-                        )
-                    }
-                }
+        Column {
+            Box {
+                RouteThumbnail(
+                    itinerary = itinerary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                )
+                StatusChip(
+                    text = if (isInProgress) "Sedang berjalan · Hari ${itinerary.currentDayNumber}" else "Siap dimulai",
+                    highlighted = isInProgress,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                )
             }
 
-            Text(
-                text = itinerary.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Column(modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)) {
+                CardTitleRow(title = itinerary.title, onDeleteClick = onDeleteClick)
+                Text(
+                    text = tripMeta(itinerary, "${itinerary.stops.size} destinasi"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
 
-            Text(
-                text = "${itinerary.totalDays} hari · ${itinerary.stops.size} destinasi",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onPreviewClick,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (isInProgress) "Lihat jadwal" else "Lihat & ubah")
-                }
-                Button(
-                    onClick = onStartClick,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(if (isInProgress) "Lanjutkan" else "Mulai")
+                if (isInProgress) {
+                    Button(
+                        onClick = onStartClick,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 12.dp)
+                    ) {
+                        Text("Lanjutkan perjalanan")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onPreviewClick,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Lihat & ubah")
+                        }
+                        FilledTonalButton(
+                            onClick = onStartClick,
+                            shape = RoundedCornerShape(12.dp),
+                            // secondaryContainer di tema ini warna AI, jadi pakai warna utama (teal).
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Mulai")
+                        }
+                    }
                 }
             }
         }
@@ -283,79 +287,117 @@ private fun FinishedItineraryCard(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CardShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier
             .fillMaxWidth()
+            .clip(CardShape)
             .clickable { onClick() }
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (thumbnailPath != null) {
-                AsyncImage(
-                    model = File(thumbnailPath),
-                    contentDescription = "Thumbnail perjalanan",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = itinerary.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${itinerary.city} · ${itinerary.stops.size} destinasi",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${itinerary.photoCount} foto",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
+        Column {
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "Opsi")
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menuExpanded = false
-                            onDeleteClick()
-                        }
+                if (thumbnailPath != null) {
+                    // Foto pertama dari perjalanan ini sebagai sampul.
+                    AsyncImage(
+                        model = File(thumbnailPath),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                    )
+                } else {
+                    RouteThumbnail(
+                        itinerary = itinerary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(120.dp)
                     )
                 }
+                StatusChip(
+                    text = if (itinerary.photoCount > 0) "Selesai · ${itinerary.photoCount} foto" else "Selesai",
+                    highlighted = false,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                )
+            }
+
+            Column(modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 14.dp)) {
+                CardTitleRow(title = itinerary.title, onDeleteClick = onDeleteClick)
+                Text(
+                    text = tripMeta(itinerary, "${itinerary.stops.size} destinasi"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 12.dp)
+                )
+            }
+        }
+    }
+}
+
+private val CardShape = RoundedCornerShape(20.dp)
+
+/** "Surabaya · 12 Des 2026 · 4 destinasi" — bagian yang kosong dilewati. */
+private fun tripMeta(itinerary: Itinerary, extra: String): String =
+    listOf(
+        itinerary.city.orEmpty(),
+        Formatters.dateRange(itinerary.startDate, itinerary.endDate),
+        extra
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+
+@Composable
+private fun StatusChip(text: String, highlighted: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun CardTitleRow(title: String, onDeleteClick: () -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "Opsi untuk $title")
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDeleteClick()
+                    }
+                )
             }
         }
     }

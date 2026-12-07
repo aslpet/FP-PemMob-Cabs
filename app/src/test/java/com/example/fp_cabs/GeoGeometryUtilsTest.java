@@ -15,6 +15,16 @@ import static org.junit.Assert.assertTrue;
 public class GeoGeometryUtilsTest {
 
     @Test
+    public void initialBearing_pointsToCardinalDirections() {
+        double lat = -7.25;
+        double lng = 112.75;
+        assertEquals(0f, GeoGeometryUtils.initialBearingDeg(lat, lng, lat + 0.01, lng), 0.5f);
+        assertEquals(90f, GeoGeometryUtils.initialBearingDeg(lat, lng, lat, lng + 0.01), 0.5f);
+        assertEquals(180f, GeoGeometryUtils.initialBearingDeg(lat, lng, lat - 0.01, lng), 0.5f);
+        assertEquals(270f, GeoGeometryUtils.initialBearingDeg(lat, lng, lat, lng - 0.01), 0.5f);
+    }
+
+    @Test
     public void haversineDistance_matchesKnownSurabayaDistance() {
         // Two points ~1000m apart along latitude
         double d = GeoGeometryUtils.haversineDistanceMeters(-7.2500, 112.7500, -7.2590, 112.7500);

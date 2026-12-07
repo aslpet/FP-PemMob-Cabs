@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStatus
+import com.example.fp_cabs.ui.components.StartTripConfirmDialog
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.PreviewUiState
 import kotlinx.coroutines.launch
@@ -79,6 +80,7 @@ fun PreviewItineraryScreen(
     var editingStop by remember { mutableStateOf<ItineraryStop?>(null) }
     var showAddPlaceSheet by remember { mutableStateOf(false) }
     var showTitleDialog by remember { mutableStateOf(false) }
+    var showStartConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -135,7 +137,11 @@ fun PreviewItineraryScreen(
                             }
                         }
                         Button(
-                            onClick = onStartOrResumeClick,
+                            onClick = {
+                                // Memulai mengubah status secara permanen, jadi minta konfirmasi dulu.
+                                if (itinerary.status == ItineraryStatus.IN_PROGRESS) onStartOrResumeClick()
+                                else showStartConfirm = true
+                            },
                             enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
@@ -151,9 +157,9 @@ fun PreviewItineraryScreen(
                             } else {
                                 Text(
                                     if (itinerary.status == ItineraryStatus.IN_PROGRESS)
-                                        "Lanjutkan Perjalanan →"
+                                        "Lanjutkan perjalanan"
                                     else
-                                        "Mulai Perjalanan →"
+                                        "Mulai perjalanan"
                                 )
                             }
                         }
@@ -283,11 +289,22 @@ fun PreviewItineraryScreen(
         )
     }
 
+    if (showStartConfirm && itinerary != null) {
+        StartTripConfirmDialog(
+            tripTitle = itinerary.title,
+            onConfirm = {
+                showStartConfirm = false
+                onStartOrResumeClick()
+            },
+            onDismiss = { showStartConfirm = false }
+        )
+    }
+
     if (showTitleDialog && itinerary != null) {
         var titleDraft by remember(itinerary.title) { mutableStateOf(itinerary.title) }
         AlertDialog(
             onDismissRequest = { showTitleDialog = false },
-            title = { Text("Ubah Judul Itinerary") },
+            title = { Text("Ubah judul") },
             text = {
                 OutlinedTextField(
                     value = titleDraft,

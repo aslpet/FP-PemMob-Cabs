@@ -179,8 +179,19 @@ fun ChatPlannerScreen(
                 val aiBubbleMaxWidth = maxWidth * 0.9f
                 val userBubbleMaxWidth = maxWidth * 0.8f
                 val lastIndex = uiState.messages.lastIndex
+                // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan gelembung chat.
+                val isWelcomeOnly = uiState.messages.size == 1 &&
+                    uiState.messages[0].role == ChatMessage.Role.MODEL &&
+                    !isBusy
 
-                LazyColumn(
+                if (isWelcomeOnly) {
+                    PlannerWelcome(
+                        prompts = uiState.quickReplies,
+                        showGpsOption = uiState.isSuggestGpsStartPoint() && uiState.startPointLabel == null,
+                        onPromptClick = onSendMessage,
+                        onGpsClick = requestGpsStartPoint
+                    )
+                } else LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),

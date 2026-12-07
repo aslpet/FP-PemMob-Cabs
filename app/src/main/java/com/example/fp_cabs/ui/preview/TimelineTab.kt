@@ -62,6 +62,10 @@ fun TimelineTab(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
+        item(key = "summary") {
+            TripSummaryHeader(itinerary = itinerary)
+        }
+
         if (itinerary.totalDays > 1) {
             item(key = "day_chips") {
                 DayFilterChips(
