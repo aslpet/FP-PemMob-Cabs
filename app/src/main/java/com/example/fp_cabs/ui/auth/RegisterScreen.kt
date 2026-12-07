@@ -17,6 +17,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -63,7 +67,7 @@ fun RegisterScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Daftar Akun") },
+                title = { Text("Buat akun") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
@@ -94,8 +98,8 @@ fun RegisterScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Buat akun baru untuk menyimpan itinerary dan album perjalananmu.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Simpan rencana perjalanan dan foto-fotomu di satu tempat.",
+                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -108,9 +112,10 @@ fun RegisterScreen(
                         displayName = it
                         onClearError()
                     },
-                    label = { Text("Nama Lengkap") },
+                    label = { Text("Nama panggilan") },
+                    leadingIcon = { Icon(Icons.Rounded.PersonOutline, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -124,8 +129,9 @@ fun RegisterScreen(
                         onClearError()
                     },
                     label = { Text("Email") },
+                    leadingIcon = { Icon(Icons.Rounded.MailOutline, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
@@ -141,9 +147,11 @@ fun RegisterScreen(
                         password = it
                         onClearError()
                     },
-                    label = { Text("Password (minimal 6 karakter)") },
+                    label = { Text("Password") },
+                    supportingText = { Text("Minimal 6 karakter") },
+                    leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -184,10 +192,10 @@ fun RegisterScreen(
                 Button(
                     onClick = { onRegisterClick(displayName, email, password) },
                     enabled = !uiState.isLoading,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(52.dp)
                 ) {
                     if (uiState.isLoading) {
                         CircularProgressIndicator(
@@ -197,20 +205,23 @@ fun RegisterScreen(
                         )
                     } else {
                         Text(
-                            text = "Daftar",
-                            style = MaterialTheme.typography.titleSmall
+                            text = "Buat akun",
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                TextButton(onClick = onNavigateBack) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Sudah punya akun? Masuk",
+                        text = "Sudah punya akun?",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    TextButton(onClick = onNavigateBack) {
+                        Text("Masuk", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }

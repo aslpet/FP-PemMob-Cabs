@@ -7,12 +7,13 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
+import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.model.AuthUiState;
 import com.example.fp_cabs.model.Itinerary;
-import com.example.fp_cabs.model.ItineraryStatus;
+import com.example.fp_cabs.model.ProfileStats;
 import com.example.fp_cabs.model.UserProfile;
 import com.example.fp_cabs.util.ResultCallback;
 
@@ -25,6 +26,7 @@ public final class AuthViewModel extends ViewModel {
     private final AuthRepository authRepository;
     private final ItineraryRepository itineraryRepository;
     private final ThemePreferenceManager themePreferenceManager;
+    private final OnboardingPreferences onboardingPreferences;
     private final MutableLiveData<AuthUiState> uiState;
 
     @Nullable
@@ -34,11 +36,13 @@ public final class AuthViewModel extends ViewModel {
     public AuthViewModel(
             @NonNull AuthRepository authRepository,
             @NonNull ItineraryRepository itineraryRepository,
-            @NonNull ThemePreferenceManager themePreferenceManager
+            @NonNull ThemePreferenceManager themePreferenceManager,
+            @NonNull OnboardingPreferences onboardingPreferences
     ) {
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
         this.themePreferenceManager = themePreferenceManager;
+        this.onboardingPreferences = onboardingPreferences;
 
         UserProfile current = authRepository.getCurrentUserProfile();
         this.uiState = new MutableLiveData<>(new AuthUiState(
@@ -47,8 +51,7 @@ public final class AuthViewModel extends ViewModel {
                 authRepository.isFirebaseConfigured(),
                 current,
                 null,
-                0,
-                0
+                ProfileStats.EMPTY
         ));
         if (current != null) {
             attachItineraryObserver(current.getUid());
@@ -67,6 +70,14 @@ public final class AuthViewModel extends ViewModel {
 
     public void setThemeMode(@NonNull ThemePreferenceManager.ThemeMode mode) {
         themePreferenceManager.setThemeMode(mode);
+    }
+
+    public boolean isOnboardingSeen() {
+        return onboardingPreferences.isOnboardingSeen();
+    }
+
+    public void markOnboardingSeen() {
+        onboardingPreferences.markOnboardingSeen();
     }
 
     public void clearError() {
@@ -102,8 +113,7 @@ public final class AuthViewModel extends ViewModel {
                         authRepository.isFirebaseConfigured(),
                         profile,
                         null,
-                        0,
-                        0
+                        ProfileStats.EMPTY
                 ));
             }
 
@@ -145,8 +155,7 @@ public final class AuthViewModel extends ViewModel {
                         authRepository.isFirebaseConfigured(),
                         profile,
                         null,
-                        0,
-                        0
+                        ProfileStats.EMPTY
                 ));
             }
 
@@ -167,8 +176,7 @@ public final class AuthViewModel extends ViewModel {
                 authRepository.isFirebaseConfigured(),
                 null,
                 null,
-                0,
-                0
+                ProfileStats.EMPTY
         ));
     }
 
@@ -186,20 +194,9 @@ public final class AuthViewModel extends ViewModel {
     }
 
     private void updateCountsFromItineraries(@Nullable List<Itinerary> list) {
-        int saved = 0;
-        int finished = 0;
-        if (list != null) {
-            for (Itinerary item : list) {
-                if (ItineraryStatus.FINISHED.equals(item.getStatus())) {
-                    finished++;
-                } else {
-                    saved++;
-                }
-            }
-        }
         AuthUiState current = uiState.getValue();
         if (current != null) {
-            uiState.setValue(current.withCounts(saved, finished));
+            uiState.setValue(current.withStats(ProfileStats.from(list)));
         }
     }
 

@@ -42,7 +42,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
@@ -91,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
+import com.example.fp_cabs.ui.components.CabsLogo
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
 
@@ -324,20 +324,7 @@ private fun ChatTopBar(
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(cabsColors.aiContainer)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = cabsColors.aiAccent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                CabsLogo(size = 36.dp)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
@@ -520,20 +507,7 @@ private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(cabsColors.aiContainer)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = cabsColors.aiAccent,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                CabsLogo(size = 40.dp)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(

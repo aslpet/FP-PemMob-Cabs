@@ -14,8 +14,8 @@ public final class AuthUiState {
     private final UserProfile userProfile;
     @Nullable
     private final String errorMessage;
-    private final int savedCount;
-    private final int finishedCount;
+    @NonNull
+    private final ProfileStats stats;
 
     public AuthUiState(
             boolean isLoggedIn,
@@ -23,16 +23,14 @@ public final class AuthUiState {
             boolean isFirebaseConfigured,
             @Nullable UserProfile userProfile,
             @Nullable String errorMessage,
-            int savedCount,
-            int finishedCount
+            @NonNull ProfileStats stats
     ) {
         this.isLoggedIn = isLoggedIn;
         this.isLoading = isLoading;
         this.isFirebaseConfigured = isFirebaseConfigured;
         this.userProfile = userProfile;
         this.errorMessage = errorMessage;
-        this.savedCount = savedCount;
-        this.finishedCount = finishedCount;
+        this.stats = stats;
     }
 
     public boolean isLoggedIn() {
@@ -57,12 +55,17 @@ public final class AuthUiState {
         return errorMessage;
     }
 
+    @NonNull
+    public ProfileStats getStats() {
+        return stats;
+    }
+
     public int getSavedCount() {
-        return savedCount;
+        return stats.getSavedCount();
     }
 
     public int getFinishedCount() {
-        return finishedCount;
+        return stats.getFinishedCount();
     }
 
     @NonNull
@@ -73,21 +76,19 @@ public final class AuthUiState {
                 isFirebaseConfigured,
                 userProfile,
                 error,
-                savedCount,
-                finishedCount
+                stats
         );
     }
 
     @NonNull
-    public AuthUiState withCounts(int saved, int finished) {
+    public AuthUiState withStats(@NonNull ProfileStats newStats) {
         return new AuthUiState(
                 isLoggedIn,
                 isLoading,
                 isFirebaseConfigured,
                 userProfile,
                 errorMessage,
-                saved,
-                finished
+                newStats
         );
     }
 }

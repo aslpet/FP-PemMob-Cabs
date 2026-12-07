@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.MyLocation
@@ -33,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.example.fp_cabs.ui.components.CabsLogo
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 
 /**
@@ -47,28 +47,13 @@ fun PlannerWelcome(
     onGpsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cabsColors = LocalCabsColors.current
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = cabsColors.aiContainer,
-            modifier = Modifier.size(56.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = cabsColors.aiAccent,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
+        CabsLogo(size = 56.dp)
         Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = "Mau jalan-jalan ke mana?",

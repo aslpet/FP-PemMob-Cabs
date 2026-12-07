@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
 import com.example.fp_cabs.data.remote.TomTomApiClient;
@@ -28,6 +29,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     private final ItineraryRepository itineraryRepository;
     private final PhotoRepository photoRepository;
     private final ThemePreferenceManager themePreferenceManager;
+    private final OnboardingPreferences onboardingPreferences;
     private final GeminiApiClient geminiApiClient;
     private final TomTomApiClient tomTomApiClient;
     private final ItineraryScheduler itineraryScheduler;
@@ -40,6 +42,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             @NonNull ItineraryRepository itineraryRepository,
             @NonNull PhotoRepository photoRepository,
             @NonNull ThemePreferenceManager themePreferenceManager,
+            @NonNull OnboardingPreferences onboardingPreferences,
             @NonNull GeminiApiClient geminiApiClient,
             @NonNull TomTomApiClient tomTomApiClient,
             @NonNull ItineraryScheduler itineraryScheduler,
@@ -51,6 +54,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
         this.itineraryRepository = itineraryRepository;
         this.photoRepository = photoRepository;
         this.themePreferenceManager = themePreferenceManager;
+        this.onboardingPreferences = onboardingPreferences;
         this.geminiApiClient = geminiApiClient;
         this.tomTomApiClient = tomTomApiClient;
         this.itineraryScheduler = itineraryScheduler;
@@ -64,7 +68,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     @SuppressWarnings("unchecked")
     public <T extends ViewModel> T create(@NonNull Class<T> modelClass) {
         if (modelClass.isAssignableFrom(AuthViewModel.class)) {
-            return (T) new AuthViewModel(authRepository, itineraryRepository, themePreferenceManager);
+            return (T) new AuthViewModel(authRepository, itineraryRepository, themePreferenceManager, onboardingPreferences);
         }
         if (modelClass.isAssignableFrom(ChatPlannerViewModel.class)) {
             return (T) new ChatPlannerViewModel(geminiApiClient, itineraryScheduler, itineraryRepository, locationTracker);

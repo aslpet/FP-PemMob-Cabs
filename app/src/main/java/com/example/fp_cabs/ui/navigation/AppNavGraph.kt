@@ -31,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.fp_cabs.CabsApp
 import com.example.fp_cabs.ui.album.AlbumScreen
+import com.example.fp_cabs.ui.onboarding.OnboardingScreen
 import com.example.fp_cabs.ui.album.TripRecapScreen
 import com.example.fp_cabs.ui.auth.LoginScreen
 import com.example.fp_cabs.ui.auth.RegisterScreen
@@ -56,8 +57,9 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
 
     val navController = rememberNavController()
     val authState by authViewModel.uiState.observeAsState()
-    val themeMode by authViewModel.themeMode.observeAsState()
     val isLoggedIn = authState?.isLoggedIn == true
+    // Dibaca sekali saat graph dibuat; hanya menentukan layar awal.
+    val onboardingSeen = remember { authViewModel.isOnboardingSeen() }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -81,7 +83,10 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
     var cameraLng by remember { mutableDoubleStateOf(0.0) }
 
     LaunchedEffect(isLoggedIn) {
-        if (!isLoggedIn && currentRoute != Screen.Login.route && currentRoute != Screen.Register.route) {
+        // currentRoute masih null di frame pertama; jangan dialihkan supaya onboarding sempat tampil.
+        if (!isLoggedIn && currentRoute != null && currentRoute != Screen.Login.route &&
+            currentRoute != Screen.Register.route && currentRoute != Screen.Onboarding.route
+        ) {
             navController.navigate(Screen.Login.route) {
                 popUpTo(0) { inclusive = true }
             }
@@ -111,8 +116,23 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
     ) { outerPadding ->
         NavHost(
             navController = navController,
-            startDestination = if (isLoggedIn) Screen.Planner.route else Screen.Login.route
+            startDestination = when {
+                isLoggedIn -> Screen.Planner.route
+                !onboardingSeen -> Screen.Onboarding.route
+                else -> Screen.Login.route
+            }
         ) {
+            composable(Screen.Onboarding.route) {
+                OnboardingScreen(
+                    onFinish = {
+                        authViewModel.markOnboardingSeen()
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(Screen.Onboarding.route) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
             composable(Screen.Login.route) {
                 val currentAuth = authState ?: return@composable
                 LaunchedEffect(currentAuth.isLoggedIn) {
@@ -195,11 +215,14 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
 
             composable(Screen.Profile.route) {
                 val currentAuth = authState ?: return@composable
-                val currentTheme = themeMode ?: com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.SYSTEM
                 ProfileScreen(
                     uiState = currentAuth,
-                    themeMode = currentTheme,
-                    onThemeModeChange = { authViewModel.setThemeMode(it) },
+                    onSetDarkTheme = { dark ->
+                        authViewModel.setThemeMode(
+                            if (dark) com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.DARK
+                            else com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.LIGHT
+                        )
+                    },
                     onLogoutClick = { authViewModel.logout() },
                     contentPadding = outerPadding
                 )

@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 
 import com.example.fp_cabs.data.local.AppLocalDatabase;
 import com.example.fp_cabs.data.local.LocalPhotoStorage;
+import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
 import com.example.fp_cabs.data.remote.ApiConfigManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
@@ -27,6 +28,7 @@ import org.maplibre.android.MapLibre;
 public class CabsApp extends Application {
     private AppExecutors executors;
     private ThemePreferenceManager themePreferenceManager;
+    private OnboardingPreferences onboardingPreferences;
     private AuthRepository authRepository;
     private ItineraryRepository itineraryRepository;
     private PhotoRepository photoRepository;
@@ -46,6 +48,7 @@ public class CabsApp extends Application {
 
         executors = new AppExecutors();
         themePreferenceManager = new ThemePreferenceManager(this);
+        onboardingPreferences = new OnboardingPreferences(this);
         authRepository = new AuthRepository(this);
         itineraryRepository = new ItineraryRepository(this);
 
@@ -74,6 +77,7 @@ public class CabsApp extends Application {
                 itineraryRepository,
                 photoRepository,
                 themePreferenceManager,
+                onboardingPreferences,
                 geminiApiClient,
                 tomTomApiClient,
                 itineraryScheduler,

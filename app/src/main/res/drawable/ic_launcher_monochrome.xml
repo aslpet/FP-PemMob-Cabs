@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Versi satu warna untuk themed icon Android 13+; warnanya diatur sistem. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M54.00,30.80 C44.72,30.80 38.00,37.92 38.00,46.80 C38.00,58.40 54.00,74.80 54.00,74.80 C54.00,74.80 70.00,58.40 70.00,46.80 C70.00,37.92 63.28,30.80 54.00,30.80 Z M54.00,37.30 C55.04,43.17 57.63,45.76 63.50,46.80 C57.63,47.84 55.04,50.43 54.00,56.30 C52.96,50.43 50.37,47.84 44.50,46.80 C50.37,45.76 52.96,43.17 54.00,37.30 Z" />
+</vector>

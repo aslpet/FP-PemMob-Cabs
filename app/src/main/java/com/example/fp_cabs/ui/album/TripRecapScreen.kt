@@ -5,10 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +50,8 @@ import com.example.fp_cabs.model.AlbumUiState
 import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.ui.components.CompactTimeline
 import com.example.fp_cabs.ui.components.DayFilterChips
+import com.example.fp_cabs.ui.components.RouteThumbnail
+import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
 import java.io.File
 import java.text.SimpleDateFormat
@@ -69,7 +74,7 @@ fun TripRecapScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = itinerary?.title ?: "Trip Recap",
+                        text = itinerary?.title ?: "Rangkuman perjalanan",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -132,32 +137,75 @@ fun TripRecapScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Summary stats card
+            // Sampul: foto pertama perjalanan; kalau belum ada foto, gambar rutenya.
             item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                val coverPath = uiState.recapPhotos.firstOrNull()?.filePath
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (coverPath != null) 200.dp else 140.dp)
+                            .clip(RoundedCornerShape(20.dp))
                     ) {
-                        Text(
-                            text = "${itinerary.city} · ${itinerary.totalDays} Hari",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            RecapMetric("Selesai", "$doneCount tempat")
-                            RecapMetric("Dilewati", "$skippedCount tempat")
-                            RecapMetric("Total Jarak", distanceKm)
-                            RecapMetric("Foto", "${itinerary.photoCount}")
+                        if (coverPath != null) {
+                            AsyncImage(
+                                model = File(coverPath),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            RouteThumbnail(itinerary = itinerary, modifier = Modifier.fillMaxSize())
                         }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = listOf(
+                            itinerary.city.orEmpty(),
+                            Formatters.dateRange(itinerary.startDate, itinerary.endDate),
+                            if (itinerary.totalDays > 1) "${itinerary.totalDays} hari" else ""
+                        ).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(IntrinsicSize.Min)
+                                .padding(vertical = 12.dp)
+                        ) {
+                            RecapMetric(
+                                label = "Dikunjungi",
+                                value = "$doneCount dari ${itinerary.stops.size}",
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.fillMaxHeight())
+                            RecapMetric(
+                                label = "Jarak rute",
+                                value = if (itinerary.totalDistanceMeters > 0) distanceKm else "–",
+                                modifier = Modifier.weight(1f)
+                            )
+                            VerticalDivider(color = MaterialTheme.colorScheme.outline, modifier = Modifier.fillMaxHeight())
+                            RecapMetric(
+                                label = "Foto",
+                                value = "${itinerary.photoCount}",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    if (skippedCount > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "$skippedCount tempat dilewati.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalCabsColors.current.textMuted
+                        )
                     }
                 }
             }
@@ -176,7 +224,7 @@ fun TripRecapScreen(
             // Chronological log
             item {
                 Text(
-                    text = "Log Perjalanan",
+                    text = "Jejak perjalanan",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -187,7 +235,7 @@ fun TripRecapScreen(
             // Photo gallery
             item {
                 Text(
-                    text = "Galeri Foto Recap (${filteredPhotos.size})",
+                    text = if (filteredPhotos.isEmpty()) "Galeri foto" else "Galeri foto (${filteredPhotos.size})",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -215,9 +263,9 @@ fun TripRecapScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = if (isMultiDeviceMissing) {
-                                    "Foto perjalanan (${itinerary.photoCount}) tersimpan di perangkat tempat foto diambil."
+                                    "${itinerary.photoCount} foto perjalanan ini tersimpan di HP yang dipakai untuk memotretnya."
                                 } else {
-                                    "Belum ada foto diambil selama perjalanan ini."
+                                    "Tidak ada foto yang diambil di perjalanan ini."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -268,17 +316,21 @@ fun TripRecapScreen(
 }
 
 @Composable
-private fun RecapMetric(label: String, value: String) {
-    Column {
+private fun RecapMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(horizontal = 12.dp)) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -311,14 +363,14 @@ private fun PhotoGridCard(
             )
             Column(modifier = Modifier.padding(10.dp)) {
                 Text(
-                    text = "Hari ${photo.dayNumber} · ${photo.stopName}",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = photo.stopName,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = timeStr,
+                    text = "Hari ${photo.dayNumber} · $timeStr",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
