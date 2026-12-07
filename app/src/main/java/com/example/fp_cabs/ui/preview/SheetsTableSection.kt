@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.fp_cabs.ui.theme.TABULAR_NUMS
 import com.example.fp_cabs.model.ItineraryStop
 
 @Composable
@@ -130,7 +131,8 @@ private fun BodyCell(text: String, width: Dp, bold: Boolean = false) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium.copy(
-            fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal
+            fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
+            fontFeatureSettings = TABULAR_NUMS
         ),
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 2,

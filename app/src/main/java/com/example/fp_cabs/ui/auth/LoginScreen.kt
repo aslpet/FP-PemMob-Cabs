@@ -110,7 +110,7 @@ fun LoginScreen(
                     ) {
                         Text(
                             text = "Info: File app/google-services.json belum terpasang. Login Firebase akan aktif setelah konfigurasi ditambahkan.",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp)
                         )
