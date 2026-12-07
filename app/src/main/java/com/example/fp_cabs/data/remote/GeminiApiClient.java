@@ -21,7 +21,9 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -90,6 +92,7 @@ public final class GeminiApiClient {
             try {
                 String systemPrompt =
                         "Kamu adalah asisten perencana perjalanan Cabs yang ramah dan ringkas dalam Bahasa Indonesia.\n" +
+                        todayContext() +
                         "Aturan percakapan 3 tahap:\n" +
                         "1. Tahap 1: Pastikan 3 informasi utama terkumpul: Kapan (tanggal/jam/berapa hari), Di mana (kota/kawasan), dan Ngapain (aktivitas/tujuan). Jika belum lengkap, tanyakan dengan ramah.\n" +
                         "2. Tahap 2: Begitu 3 informasi utama terkumpul, berikan gambaran saran rencana awal yang ringkas, lalu ajukan 2-4 pertanyaan personalisasi yang adaptif & relevan (misal budget, moda transport, mood/pace, titik awal, kuliner/pantangan, atau teman perjalanan) — jangan kaku seperti checklist.\n" +
@@ -117,6 +120,22 @@ public final class GeminiApiClient {
         });
     }
 
+    private static final String[] DAY_NAMES = {"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"};
+
+    /**
+     * Tanggal hari ini untuk prompt. Tanpa ini model menebak tahun sendiri (pernah menghasilkan 2023),
+     * sehingga "besok" atau "akhir pekan" jadi tanggal yang salah.
+     */
+    @NonNull
+    static String todayContext() {
+        Calendar now = Calendar.getInstance();
+        String date = String.format(Locale.US, "%04d-%02d-%02d",
+                now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH));
+        String dayName = DAY_NAMES[now.get(Calendar.DAY_OF_WEEK) - 1];
+        return "Hari ini " + dayName + ", " + date + ". Hitung \"besok\", \"akhir pekan\", dan tanggal lain " +
+                "dari tanggal ini, dan jangan pakai tanggal yang sudah lewat.\n";
+    }
+
     @NonNull
     public Itinerary generateStructuredItineraryBlocking(
             @NonNull List<ChatMessage> history,
@@ -126,6 +145,7 @@ public final class GeminiApiClient {
     ) throws IOException {
         StringBuilder promptBuilder = new StringBuilder();
         promptBuilder.append("Ubah seluruh percakapan di atas menjadi itinerary perjalanan JSON yang realistis dan terstruktur.\n");
+        promptBuilder.append(todayContext());
         if (startLocationLabel != null && !startLocationLabel.isEmpty()) {
             promptBuilder.append("Titik awal pengguna: ").append(startLocationLabel);
             if (startLat != null && startLng != null) {
