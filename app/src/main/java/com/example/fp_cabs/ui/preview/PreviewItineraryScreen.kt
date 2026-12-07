@@ -42,6 +42,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +85,7 @@ fun PreviewItineraryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = itinerary?.title ?: "Preview Itinerary",
+                        text = itinerary?.title ?: "Itinerary",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -115,6 +117,8 @@ fun PreviewItineraryScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            // Tanpa ini tombol tertimpa garis navigasi gesture Android (edge-to-edge).
+                            .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -184,12 +188,12 @@ fun PreviewItineraryScreen(
                 Tab(
                     selected = pagerState.currentPage == 0,
                     onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
-                    text = { Text("Detail & Sheets") }
+                    text = { Text("Jadwal") }
                 )
                 Tab(
                     selected = pagerState.currentPage == 1,
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text = { Text("Maps Rute") }
+                    text = { Text("Peta") }
                 )
             }
 
@@ -209,11 +213,14 @@ fun PreviewItineraryScreen(
                     ) {
                         Text(
                             text = uiState.errorMessage!!,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = onClearError) { Text("Tutup") }
+                        TextButton(
+                            onClick = onClearError,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) { Text("Tutup") }
                     }
                 }
             }

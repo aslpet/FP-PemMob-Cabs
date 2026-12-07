@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.fp_cabs.model.AlbumUiState
@@ -74,7 +75,7 @@ fun AlbumScreen(
             .padding(outerPadding)
     ) {
         Text(
-            text = "Album Itinerary",
+            text = "Perjalananku",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
@@ -84,12 +85,12 @@ fun AlbumScreen(
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
-                text = { Text("Saved (${uiState.savedItineraries.size})") }
+                text = { Text("Tersimpan (${uiState.savedItineraries.size})") }
             )
             Tab(
                 selected = selectedTab == 1,
                 onClick = { selectedTab = 1 },
-                text = { Text("Finished (${uiState.finishedItineraries.size})") }
+                text = { Text("Selesai (${uiState.finishedItineraries.size})") }
             )
         }
 
@@ -201,7 +202,7 @@ private fun SavedItineraryCard(
                         color = cabsColors.warningContainer
                     ) {
                         Text(
-                            text = "Sedang Berjalan · Hari ${itinerary.currentDayNumber}",
+                            text = "Sedang berjalan · Hari ${itinerary.currentDayNumber}",
                             style = MaterialTheme.typography.labelMedium,
                             color = cabsColors.warning,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -245,7 +246,7 @@ private fun SavedItineraryCard(
             )
 
             Text(
-                text = "${itinerary.totalDays} Hari · ${itinerary.stops.size} Destinasi",
+                text = "${itinerary.totalDays} hari · ${itinerary.stops.size} destinasi",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -261,14 +262,14 @@ private fun SavedItineraryCard(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (isInProgress) "Preview" else "Edit / Preview")
+                    Text(if (isInProgress) "Lihat jadwal" else "Lihat & ubah")
                 }
                 Button(
                     onClick = onStartClick,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (isInProgress) "Lanjutkan →" else "Mulai →")
+                    Text(if (isInProgress) "Lanjutkan" else "Mulai")
                 }
             }
         }
@@ -331,12 +332,12 @@ private fun FinishedItineraryCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${itinerary.city} · ${itinerary.stops.size} Destinasi",
+                    text = "${itinerary.city} · ${itinerary.stops.size} destinasi",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${itinerary.photoCount} Foto Recap",
+                    text = "${itinerary.photoCount} foto",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -384,13 +385,15 @@ private fun EmptyAlbumState(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
         if (actionLabel != null && onAction != null) {
             Spacer(modifier = Modifier.height(18.dp))

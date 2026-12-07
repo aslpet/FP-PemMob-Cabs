@@ -78,7 +78,7 @@ import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.OneTimeEvent
-import java.util.Locale
+import com.example.fp_cabs.util.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -330,11 +330,7 @@ fun ActiveTripScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val distStr = if (uiState.distanceToActiveMeters >= 1000) {
-                                    String.format(Locale.US, "%.1f km", uiState.distanceToActiveMeters / 1000.0)
-                                } else {
-                                    String.format(Locale.US, "%.0f m", uiState.distanceToActiveMeters)
-                                }
+                                val distStr = Formatters.distance(uiState.distanceToActiveMeters.toDouble())
                                 val compassStr = GeoGeometryUtils.formatCardinalDirection(uiState.azimuthDeg)
                                 Text(
                                     text = "$distStr · ETA ${uiState.etaMinutes} mnt · $compassStr",

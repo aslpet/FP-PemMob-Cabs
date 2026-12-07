@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Luggage
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +72,7 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
     val bottomNavItems = remember {
         listOf(
             FloatingNavItem(Screen.Planner.route, "Planner", Icons.Rounded.AutoAwesome),
-            FloatingNavItem(Screen.Album.route, "Album", Icons.Rounded.PhotoLibrary),
+            FloatingNavItem(Screen.Album.route, "Perjalanan", Icons.Rounded.Luggage),
             FloatingNavItem(Screen.Profile.route, "Profil", Icons.Rounded.PersonOutline)
         )
     }

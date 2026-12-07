@@ -25,7 +25,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.ui.theme.LocalCabsColors
-import java.util.Locale
+import com.example.fp_cabs.util.Formatters
 
 @Composable
 fun TripCompletedDialog(
@@ -34,7 +34,7 @@ fun TripCompletedDialog(
 ) {
     val cabsColors = LocalCabsColors.current
     val doneCount = itinerary.stops.count { it.status == StopStatus.DONE }
-    val distanceKm = String.format(Locale.US, "%.1f km", itinerary.totalDistanceMeters / 1000.0)
+    val distanceKm = Formatters.distance(itinerary.totalDistanceMeters.toDouble())
 
     Dialog(onDismissRequest = {}) {
         Surface(

@@ -21,16 +21,38 @@ public final class UserFacingErrors {
             "Sesi login kamu berakhir. Keluar lalu masuk lagi untuk melanjutkan.";
     public static final String SERVER_NOT_READY =
             "Server Cabs belum siap. Tutup aplikasi lalu buka lagi.";
+    public static final String MAP_UNAVAILABLE =
+            "Layanan peta sedang tidak tersedia, jadi rute belum bisa dihitung. Coba lagi nanti.";
 
     private UserFacingErrors() {
     }
 
     /**
+     * Untuk error dari fitur AI (Gemini).
+     *
      * @param raw      pesan error asli, boleh null
      * @param fallback pesan yang dipakai jika error tidak dikenali
      */
     @NonNull
     public static String fromRaw(@Nullable String raw, @NonNull String fallback) {
+        return classify(raw, AI_BUSY, fallback);
+    }
+
+    /**
+     * Untuk error dari fitur peta (TomTom: pencarian tempat, routing). Server peta yang sibuk atau
+     * belum dikonfigurasi tidak boleh ditampilkan sebagai "AI sedang sibuk".
+     */
+    @NonNull
+    public static String forMapService(@Nullable String raw, @NonNull String fallback) {
+        return classify(raw, MAP_UNAVAILABLE, fallback);
+    }
+
+    @NonNull
+    private static String classify(
+            @Nullable String raw,
+            @NonNull String serviceUnavailableMessage,
+            @NonNull String fallback
+    ) {
         if (raw == null || raw.trim().isEmpty()) {
             return fallback;
         }
@@ -54,8 +76,9 @@ public final class UserFacingErrors {
                 "high demand",
                 "overloaded",
                 "resource_exhausted",
-                "resource exhausted")) {
-            return AI_BUSY;
+                "resource exhausted",
+                "belum dikonfigurasi di cloudflare")) {
+            return serviceUnavailableMessage;
         }
         if (containsAny(text, "timeout", "timed out")) {
             return TIMEOUT;

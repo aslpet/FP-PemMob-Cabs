@@ -72,7 +72,7 @@ fun EditStopBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Edit: ${stop.name}",
+                text = "Ubah: ${stop.name}",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -168,7 +168,7 @@ fun EditStopBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = "Notes ini akan tampil read-only saat tiba di tujuan. Jika dikosongkan, akan muncul tombol 'Search up this place'.",
+                text = "Catatan ini muncul saat kamu tiba di tempat ini. Kalau dikosongkan, akan muncul tombol 'Cari tempat ini'.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

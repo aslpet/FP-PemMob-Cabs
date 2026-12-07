@@ -47,6 +47,7 @@ import com.example.fp_cabs.model.AlbumUiState
 import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.ui.components.CompactTimeline
 import com.example.fp_cabs.ui.components.DayFilterChips
+import com.example.fp_cabs.util.Formatters
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -110,7 +111,7 @@ fun TripRecapScreen(
 
         val doneCount = itinerary.stops.count { it.status == StopStatus.DONE }
         val skippedCount = itinerary.stops.count { it.status == StopStatus.SKIPPED }
-        val distanceKm = String.format(Locale.US, "%.1f km", itinerary.totalDistanceMeters / 1000.0)
+        val distanceKm = Formatters.distance(itinerary.totalDistanceMeters.toDouble())
 
         val filteredStops = if (uiState.selectedRecapDay == 0) {
             itinerary.stops

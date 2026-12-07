@@ -91,7 +91,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
-import com.example.fp_cabs.ui.components.LoadingOverlay
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
 
@@ -273,9 +272,9 @@ fun ChatPlannerScreen(
             )
         }
 
-        LoadingOverlay(
+        FinalizeProgressOverlay(
             visible = uiState.isFinalizing,
-            message = uiState.finalizingStageLabel ?: "Menyusun itinerary..."
+            stageLabel = uiState.finalizingStageLabel
         )
     }
 

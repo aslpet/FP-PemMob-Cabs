@@ -1,6 +1,12 @@
 package com.example.fp_cabs.ui.preview
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.WrongLocation
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +26,7 @@ import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.ui.components.DayFilterChips
 import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
-import java.util.Locale
+import com.example.fp_cabs.util.Formatters
 
 @Composable
 fun MapPreviewTab(
@@ -62,6 +68,10 @@ fun MapPreviewTab(
         (itinerary.dayRoutes[selectedMapDay.toString()]?.durationSeconds ?: 0) / 60
     }
 
+    // Stop tanpa koordinat (0,0) tidak digambar di peta; kalau semuanya begitu, peta hanya menampilkan dunia.
+    val hasMappableStops = stopsToDisplay.any { it.lat != 0.0 || it.lng != 0.0 }
+    val hasRoute = summaryDistKm > 0.0
+
     Box(modifier = Modifier.fillMaxSize()) {
         MapLibreMapView(
             stops = stopsToDisplay,
@@ -86,6 +96,40 @@ fun MapPreviewTab(
             }
         }
 
+        if (!hasMappableStops && stopsToDisplay.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.85f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WrongLocation,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        text = "Lokasi belum bisa ditampilkan",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Tempat-tempat di itinerary ini belum ditemukan di peta. Periksa koneksi, lalu buka lagi itinerary ini.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -104,15 +148,16 @@ fun MapPreviewTab(
             ) {
                 SummaryMetric(
                     label = "Destinasi",
-                    value = "${stopsToDisplay.size} titik"
+                    value = "${stopsToDisplay.size} tempat"
+                )
+                // Jangan tampilkan "0 km / 0 mnt" kalau rutenya memang belum dihitung.
+                SummaryMetric(
+                    label = "Jarak",
+                    value = if (hasRoute) Formatters.distance(summaryDistKm * 1000.0) else "–"
                 )
                 SummaryMetric(
-                    label = "Total Jarak",
-                    value = String.format(Locale.US, "%.1f km", summaryDistKm)
-                )
-                SummaryMetric(
-                    label = "Est. Tempuh",
-                    value = "$summaryDurMin mnt"
+                    label = "Waktu tempuh",
+                    value = if (hasRoute) Formatters.duration(summaryDurMin) else "–"
                 )
             }
         }

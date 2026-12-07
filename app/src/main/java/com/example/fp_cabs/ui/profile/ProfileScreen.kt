@@ -1,10 +1,5 @@
 package com.example.fp_cabs.ui.profile
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.hardware.Sensor
-import android.hardware.SensorManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -47,12 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode
 import com.example.fp_cabs.model.AuthUiState
-import com.example.fp_cabs.ui.theme.LocalCabsColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,21 +52,7 @@ fun ProfileScreen(
     onLogoutClick: () -> Unit,
     contentPadding: PaddingValues
 ) {
-    val context = LocalContext.current
-    val cabsColors = LocalCabsColors.current
     var showLogoutDialog by remember { mutableStateOf(false) }
-
-    val hasLocationPerm = remember(context) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    }
-    val hasCameraPerm = remember(context) {
-        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    }
-    val hasCompassHardware = remember(context) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null &&
-            sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null
-    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -159,51 +134,6 @@ fun ProfileScreen(
             }
         }
 
-        // 3 Sensors Status Card
-        item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Status 3 Sensor Perangkat",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    SensorStatusRow(
-                        icon = Icons.Rounded.LocationOn,
-                        name = "1. GPS (Lokasi)",
-                        statusText = if (hasLocationPerm) "Izin Aktif" else "Diminta Saat Navigasi",
-                        isActive = hasLocationPerm,
-                        activeColor = cabsColors.success,
-                        activeBg = cabsColors.successContainer
-                    )
-                    SensorStatusRow(
-                        icon = Icons.Rounded.Explore,
-                        name = "2. Akselerometer + Magnetometer",
-                        statusText = if (hasCompassHardware) "Tersedia (Siap)" else "Tidak Tersedia",
-                        isActive = hasCompassHardware,
-                        activeColor = cabsColors.success,
-                        activeBg = cabsColors.successContainer
-                    )
-                    SensorStatusRow(
-                        icon = Icons.Rounded.CameraAlt,
-                        name = "3. Kamera (CameraX)",
-                        statusText = if (hasCameraPerm) "Izin Aktif" else "Diminta Saat Foto",
-                        isActive = hasCameraPerm,
-                        activeColor = cabsColors.success,
-                        activeBg = cabsColors.successContainer
-                    )
-                }
-            }
-        }
-
         // Theme Selector
         item {
             Surface(
@@ -217,14 +147,14 @@ fun ProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Tema Tampilan",
+                        text = "Tema tampilan",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     val options = listOf(
                         ThemeMode.SYSTEM to "Sistem",
-                        ThemeMode.LIGHT to "Light",
-                        ThemeMode.DARK to "Dark"
+                        ThemeMode.LIGHT to "Terang",
+                        ThemeMode.DARK to "Gelap"
                     )
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         options.forEachIndexed { index, (mode, label) ->
@@ -232,6 +162,11 @@ fun ProfileScreen(
                                 selected = themeMode == mode,
                                 onClick = { onThemeModeChange(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                                // Default M3 memakai secondaryContainer (ungu, warna AI); pilihan aktif memakai teal.
+                                colors = SegmentedButtonDefaults.colors(
+                                    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
                                 label = { Text(label, style = MaterialTheme.typography.labelMedium) }
                             )
                         }
@@ -315,47 +250,3 @@ private fun StatCard(
     }
 }
 
-@Composable
-private fun SensorStatusRow(
-    icon: ImageVector,
-    name: String,
-    statusText: String,
-    isActive: Boolean,
-    activeColor: androidx.compose.ui.graphics.Color,
-    activeBg: androidx.compose.ui.graphics.Color
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = if (isActive) activeBg else MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (isActive) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
-    }
-}

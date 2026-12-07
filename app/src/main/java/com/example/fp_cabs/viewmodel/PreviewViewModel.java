@@ -1,5 +1,7 @@
 package com.example.fp_cabs.viewmodel;
 
+import android.util.Log;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
@@ -20,6 +22,7 @@ import com.example.fp_cabs.model.StopStatus;
 import com.example.fp_cabs.util.AppExecutors;
 import com.example.fp_cabs.util.OneTimeEvent;
 import com.example.fp_cabs.util.ResultCallback;
+import com.example.fp_cabs.util.UserFacingErrors;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,6 +33,8 @@ import java.util.List;
  * Java ViewModel managing Preview Itinerary (Timeline, Sheets Table, Map Preview, Editing & Auto Re-route).
  */
 public final class PreviewViewModel extends ViewModel {
+    private static final String TAG = "PreviewViewModel";
+
     private final AuthRepository authRepository;
     private final ItineraryRepository itineraryRepository;
     private final TomTomApiClient tomTomClient;
@@ -109,7 +114,8 @@ public final class PreviewViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, false, false, errorMessage);
+                Log.w(TAG, "Load itinerary failed: " + errorMessage);
+                publishState(false, false, false, false, UserFacingErrors.fromRaw(errorMessage, "Itinerary gagal dimuat. Coba buka lagi."));
             }
         });
     }
@@ -283,7 +289,8 @@ public final class PreviewViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, false, false, errorMessage);
+                Log.w(TAG, "Save itinerary failed: " + errorMessage);
+                publishState(false, false, false, false, UserFacingErrors.fromRaw(errorMessage, "Itinerary gagal disimpan. Coba lagi."));
             }
         });
     }
@@ -318,7 +325,8 @@ public final class PreviewViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, false, false, errorMessage);
+                Log.w(TAG, "Start trip failed: " + errorMessage);
+                publishState(false, false, false, false, UserFacingErrors.fromRaw(errorMessage, "Perjalanan gagal dimulai. Coba lagi."));
             }
         });
     }
@@ -339,7 +347,8 @@ public final class PreviewViewModel extends ViewModel {
 
             @Override
             public void onError(@NonNull String errorMessage) {
-                publishState(false, false, false, false, errorMessage);
+                Log.w(TAG, "Route recalculation failed: " + errorMessage);
+                publishState(false, false, false, false, UserFacingErrors.forMapService(errorMessage, "Rute belum bisa dihitung ulang. Coba lagi."));
             }
         });
     }

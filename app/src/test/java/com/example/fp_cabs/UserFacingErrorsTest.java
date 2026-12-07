@@ -60,4 +60,17 @@ public class UserFacingErrorsTest {
         assertEquals(FALLBACK, UserFacingErrors.fromRaw("", FALLBACK));
         assertEquals(FALLBACK, UserFacingErrors.fromRaw(null, FALLBACK));
     }
+
+    @Test
+    public void tomTomMissingKey_mapsToMapUnavailable_notAiBusy() {
+        String raw = "TomTom HTTP 503: {\"error\":\"TOMTOM_API_KEY belum dikonfigurasi di Cloudflare Workers Secrets.\"}";
+        assertEquals(UserFacingErrors.MAP_UNAVAILABLE, UserFacingErrors.forMapService(raw, FALLBACK));
+    }
+
+    @Test
+    public void mapService_stillDetectsConnectionProblems() {
+        assertEquals(UserFacingErrors.NO_CONNECTION,
+                UserFacingErrors.forMapService("Unable to resolve host \"x.workers.dev\"", FALLBACK));
+        assertEquals(FALLBACK, UserFacingErrors.forMapService("TomTom HTTP 400: bad query", FALLBACK));
+    }
 }

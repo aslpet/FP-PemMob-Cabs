@@ -18,32 +18,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.ui.components.DayFilterChips
 import com.example.fp_cabs.ui.theme.LocalCabsColors
-import kotlinx.coroutines.launch
-import java.util.Locale
+import com.example.fp_cabs.util.Formatters
+
+private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun TimelineTab(
@@ -54,56 +51,45 @@ fun TimelineTab(
     onEditStop: (ItineraryStop) -> Unit,
     onAddPlaceClick: () -> Unit
 ) {
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val filteredStops = if (selectedDay == 0) {
         itinerary.stops
     } else {
         itinerary.stops.filter { it.dayNumber == selectedDay }
     }
+    val unverifiedCount = filteredStops.count { !it.isGeocodeVerified() }
 
     LazyColumn(
-        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        item(key = "day_chips") {
-            DayFilterChips(
-                totalDays = itinerary.totalDays,
-                selectedDay = selectedDay,
-                onSelectDay = onSelectDay,
-                includeAllOption = true
+        if (itinerary.totalDays > 1) {
+            item(key = "day_chips") {
+                DayFilterChips(
+                    totalDays = itinerary.totalDays,
+                    selectedDay = selectedDay,
+                    onSelectDay = onSelectDay,
+                    includeAllOption = true
+                )
+            }
+        }
+
+        item(key = "header") {
+            Text(
+                text = "${filteredStops.size} destinasi",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
             )
         }
 
-        item(key = "header_jump") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Timeline (${filteredStops.size} Destinasi)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+        // Satu peringatan untuk semua lokasi yang belum ditemukan, bukan diulang di setiap kartu.
+        if (unverifiedCount > 0) {
+            item(key = "unverified_banner") {
+                UnverifiedLocationsBanner(
+                    unverifiedCount = unverifiedCount,
+                    totalCount = filteredStops.size,
+                    isEditable = isEditable
                 )
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            listState.animateScrollToItem(filteredStops.size + 2)
-                        }
-                    }
-                ) {
-                    Text("Lompat ke Tabel")
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
             }
         }
 
@@ -115,7 +101,7 @@ fun TimelineTab(
                 transportMode = itinerary.transportMode,
                 isEditable = isEditable,
                 showDayLabel = itinerary.totalDays > 1 && selectedDay == 0,
-                onEditClick = { onEditStop(stop) }
+                onClick = { onEditStop(stop) }
             )
         }
 
@@ -130,20 +116,63 @@ fun TimelineTab(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Tambah Destinasi")
+                    Text("Tambah destinasi")
                 }
             }
         }
+    }
+}
 
-        item(key = "sheets_section") {
-            SheetsTableSection(
-                stops = filteredStops,
-                isMultiDay = itinerary.totalDays > 1,
-                transportMode = itinerary.transportMode,
-                isEditable = isEditable,
-                onStopRowClick = onEditStop,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+@Composable
+private fun UnverifiedLocationsBanner(
+    unverifiedCount: Int,
+    totalCount: Int,
+    isEditable: Boolean
+) {
+    val cabsColors = LocalCabsColors.current
+    val title = if (unverifiedCount == totalCount) {
+        "Lokasi belum ditemukan di peta"
+    } else {
+        "$unverifiedCount dari $totalCount lokasi belum ditemukan di peta"
+    }
+    val body = buildString {
+        append(
+            if (unverifiedCount == totalCount) "Posisi dan rutenya masih perkiraan."
+            else "Posisi dan rute tempat yang diberi tanda peringatan masih perkiraan."
+        )
+        if (isEditable) append(" Ketuk destinasinya untuk mengganti tempat.")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = cabsColors.warningContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = cabsColors.warning,
+                modifier = Modifier.size(20.dp)
             )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -155,7 +184,7 @@ private fun TimelineStopCard(
     transportMode: String,
     isEditable: Boolean,
     showDayLabel: Boolean,
-    onEditClick: () -> Unit
+    onClick: () -> Unit
 ) {
     val cabsColors = LocalCabsColors.current
 
@@ -165,20 +194,22 @@ private fun TimelineStopCard(
             .height(IntrinsicSize.Min)
             .padding(horizontal = 16.dp)
     ) {
-        // Left numbered column + connector
+        // Nomor urut + garis penghubung
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.width(40.dp)
+            modifier = Modifier.width(32.dp)
         ) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier
+                    .padding(top = 14.dp)
+                    .size(24.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = stop.order.toString(),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
@@ -196,149 +227,142 @@ private fun TimelineStopCard(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // Right card + optional travel pill below
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(bottom = 12.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            val cardContent: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (showDayLabel) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = "H${stop.dayNumber}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "${stop.startTime} – ${stop.endTime}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                        if (showDayLabel) {
+                            Pill(
+                                text = "Hari ${stop.dayNumber}",
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                content = MaterialTheme.colorScheme.onPrimaryContainer
                             )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = stop.category,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
                         }
-
-                        if (isEditable) {
-                            IconButton(
-                                onClick = onEditClick,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Edit destinasi",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stop.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    if (stop.address.isNotBlank()) {
                         Text(
-                            text = stop.address,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${stop.startTime}–${stop.endTime}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
                         )
+                        if (stop.category.isNotBlank()) {
+                            Pill(
+                                text = stop.category,
+                                container = MaterialTheme.colorScheme.surfaceVariant,
+                                content = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
-                    if (!stop.isGeocodeVerified()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Text(
+                            text = stop.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!stop.isGeocodeVerified()) {
+                            Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.Rounded.WarningAmber,
                                 contentDescription = null,
                                 tint = cabsColors.warning,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Koordinat perkiraan — pertimbangkan ganti tempat",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cabsColors.warning
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(18.dp)
+                                    .semantics { contentDescription = "Lokasi perkiraan" }
                             )
                         }
                     }
 
-                    if (stop.estimatedCost > 0L) {
+                    if (stop.address.isNotBlank()) {
                         Text(
-                            text = "Est. Biaya: Rp${stop.estimatedCost}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stop.address,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cabsColors.textMuted
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    if (stop.notes.isNotBlank()) {
                         Text(
-                            text = stop.notes.ifBlank {
-                                if (isEditable) "Belum ada catatan — tap edit untuk tambah" else "Tidak ada catatan"
-                            },
+                            text = stop.notes,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (stop.notes.isBlank()) cabsColors.textMuted else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else if (isEditable) {
+                        Text(
+                            text = "Ketuk untuk menambah catatan",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cabsColors.textMuted
+                        )
+                    }
+
+                    if (stop.estimatedCost > 0L) {
+                        Text(
+                            text = "Perkiraan biaya ${Formatters.rupiah(stop.estimatedCost)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cabsColors.textMuted
                         )
                     }
                 }
+            }
+
+            // Kartu bisa diketuk untuk diedit; tidak perlu ikon pensil di setiap kartu.
+            if (isEditable) {
+                Surface(
+                    onClick = onClick,
+                    shape = CardShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) { cardContent() }
+            } else {
+                Surface(
+                    shape = CardShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) { cardContent() }
             }
 
             if (nextStopTravel != null && nextStopTravel.travelDurationFromPrevMin > 0) {
-                val km = String.format(Locale.US, "%.1f km", nextStopTravel.travelDistanceFromPrevM / 1000.0)
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.padding(top = 8.dp)
-                ) {
-                    Text(
-                        text = "${nextStopTravel.travelDurationFromPrevMin} mnt · $km ($transportMode)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
-                }
+                val parts = listOf(
+                    Formatters.transportMode(transportMode),
+                    Formatters.duration(nextStopTravel.travelDurationFromPrevMin),
+                    Formatters.distance(nextStopTravel.travelDistanceFromPrevM.toDouble())
+                ).filter { it.isNotBlank() }
+                Text(
+                    text = parts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cabsColors.textMuted,
+                    modifier = Modifier.padding(start = 4.dp, top = 10.dp)
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun Pill(
+    text: String,
+    container: androidx.compose.ui.graphics.Color,
+    content: androidx.compose.ui.graphics.Color
+) {
+    Surface(shape = RoundedCornerShape(50), color = container) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = content,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
     }
 }

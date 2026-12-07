@@ -38,7 +38,7 @@ import java.util.Locale
 
 /**
  * Pop-up "Arrived at Destination" with STRICTLY READ-ONLY notes.
- * If notes are empty, displays a "Search up this place" button.
+ * If notes are empty, displays a "Cari tempat ini" button.
  */
 @Composable
 fun ArrivalDialog(
@@ -166,7 +166,7 @@ fun ArrivalDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Search up this place")
+                                Text("Cari tempat ini")
                             }
                         }
                     }
