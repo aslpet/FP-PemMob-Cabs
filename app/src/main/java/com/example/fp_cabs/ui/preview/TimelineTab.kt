@@ -1,6 +1,5 @@
 package com.example.fp_cabs.ui.preview
 
-import com.example.fp_cabs.ui.components.staggeredAppear
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -38,10 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.ui.components.DayFilterChips
+import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
-
-private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun TimelineTab(
@@ -117,7 +114,7 @@ fun TimelineTab(
             item(key = "add_stop_btn") {
                 OutlinedButton(
                     onClick = onAddPlaceClick,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -152,7 +149,7 @@ private fun UnverifiedLocationsBanner(
     }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.small,
         color = cabsColors.warningContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -327,14 +324,14 @@ private fun TimelineStopCard(
             if (isEditable) {
                 Surface(
                     onClick = onClick,
-                    shape = CardShape,
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) { cardContent() }
             } else {
                 Surface(
-                    shape = CardShape,
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
@@ -364,7 +361,7 @@ private fun Pill(
     container: androidx.compose.ui.graphics.Color,
     content: androidx.compose.ui.graphics.Color
 ) {
-    Surface(shape = RoundedCornerShape(50), color = container) {
+    Surface(shape = CircleShape, color = container) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,

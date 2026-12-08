@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -46,8 +45,6 @@ import com.example.fp_cabs.model.AuthUiState
 import com.example.fp_cabs.model.ProfileStats
 import com.example.fp_cabs.ui.components.ThemeToggleButton
 import com.example.fp_cabs.ui.theme.LocalCabsColors
-
-private val CardShape = RoundedCornerShape(20.dp)
 
 @Composable
 fun ProfileScreen(
@@ -116,7 +113,7 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                    shape = CardShape,
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
@@ -194,7 +191,7 @@ fun ProfileScreen(
 @Composable
 private fun IdentityCard(name: String, email: String?) {
     Surface(
-        shape = CardShape,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
@@ -287,14 +284,14 @@ private fun StatTile(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = CardShape,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 color = tint.copy(alpha = 0.12f),
                 modifier = Modifier.size(36.dp)
             ) {

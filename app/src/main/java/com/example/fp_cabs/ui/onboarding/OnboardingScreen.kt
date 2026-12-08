@@ -131,7 +131,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(300.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(28.dp)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.extraLarge),
                     contentAlignment = Alignment.Center,
                     content = page.illustration
                 )
@@ -167,7 +167,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     if (isLast) onFinish()
                     else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.height(52.dp)
             ) {
                 Text(if (isLast) "Mulai sekarang" else "Lanjut", style = MaterialTheme.typography.labelLarge)
@@ -274,7 +274,7 @@ private fun BoxScope.RouteIllustration() {
         }
     }
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
         modifier = Modifier
@@ -318,7 +318,7 @@ private fun GuideIllustration() {
             Text("1,2 km", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
             Text("± 8 mnt lagi", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(12.dp))
-            Surface(shape = RoundedCornerShape(50), color = cabsColors.successContainer) {
+            Surface(shape = CircleShape, color = cabsColors.successContainer) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically

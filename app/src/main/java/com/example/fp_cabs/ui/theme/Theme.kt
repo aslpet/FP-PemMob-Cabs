@@ -109,11 +109,20 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = DarkSurfaceVariant
 )
 
+/**
+ * Skala radius Cabs. Layar mengambil bentuk lewat `MaterialTheme.shapes.*`,
+ * bukan `RoundedCornerShape(n)` langsung. Untuk chip/pill pakai `CircleShape`.
+ * - small (12): input, tombol, ubin ikon
+ * - medium (16): kartu di dalam kartu, baris daftar, panel kecil
+ * - large (20): kartu utama
+ * - extraLarge (28): dialog, bottom sheet, overlay
+ */
 private val CabsShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable

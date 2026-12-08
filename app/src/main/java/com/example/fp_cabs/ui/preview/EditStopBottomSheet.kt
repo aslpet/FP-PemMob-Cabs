@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -87,7 +87,7 @@ fun EditStopBottomSheet(
                         onDismiss()
                     },
                     enabled = canMoveUp,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -100,7 +100,7 @@ fun EditStopBottomSheet(
                         onDismiss()
                     },
                     enabled = canMoveDown,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -112,7 +112,7 @@ fun EditStopBottomSheet(
                         onDelete()
                         onDismiss()
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
                 ) {
                     Icon(
@@ -133,7 +133,7 @@ fun EditStopBottomSheet(
                     onValueChange = { startTime = it },
                     label = { Text("Mulai (HH:mm)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
@@ -142,7 +142,7 @@ fun EditStopBottomSheet(
                     label = { Text("Durasi (mnt)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -153,7 +153,7 @@ fun EditStopBottomSheet(
                 label = { Text("Estimasi Biaya (Rp)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -164,7 +164,7 @@ fun EditStopBottomSheet(
                 placeholder = { Text("Kosongkan jika tidak perlu catatan") },
                 minLines = 3,
                 maxLines = 5,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
@@ -192,7 +192,7 @@ fun EditStopBottomSheet(
                         onSave(startTime, dur, cost, notes)
                         onDismiss()
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Simpan")
@@ -235,7 +235,7 @@ fun AddPlaceBottomSheet(
                         val selected = targetDay == d
                         Surface(
                             onClick = { targetDay = d },
-                            shape = RoundedCornerShape(50),
+                            shape = CircleShape,
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
@@ -258,7 +258,7 @@ fun AddPlaceBottomSheet(
                 label = { Text("Cari nama tempat atau alamat") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth()
             )
 

@@ -1,6 +1,5 @@
 package com.example.fp_cabs.ui.chat
 
-import com.example.fp_cabs.ui.components.staggeredAppear
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -92,11 +90,9 @@ import androidx.core.content.ContextCompat
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
 import com.example.fp_cabs.ui.components.CabsLogo
+import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
-
-private val BubbleShape = RoundedCornerShape(20.dp)
-private val OptionShape = RoundedCornerShape(12.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -360,7 +356,7 @@ private fun ChatTopBar(
 private fun UserMessageBubble(text: String, maxWidth: Dp) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
-            shape = BubbleShape,
+            shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.primaryContainer,
             modifier = Modifier.widthIn(max = maxWidth)
         ) {
@@ -387,7 +383,7 @@ private fun AiMessageBubble(
     val hasOptions = showGpsOption || quickReplies.isNotEmpty()
 
     Surface(
-        shape = BubbleShape,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.widthIn(max = maxWidth)
     ) {
@@ -442,7 +438,7 @@ private fun SuggestionOption(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(OptionShape)
+            .clip(MaterialTheme.shapes.small)
             .dashedBorder(color = borderColor, cornerRadius = 12.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = 48.dp)
@@ -507,7 +503,7 @@ private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
     val cabsColors = LocalCabsColors.current
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 2.dp,
@@ -562,7 +558,7 @@ private fun ErrorBanner(
     )
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier
             .fillMaxWidth()
@@ -619,7 +615,7 @@ private fun ChatInputBar(
     onSend: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 2.dp,

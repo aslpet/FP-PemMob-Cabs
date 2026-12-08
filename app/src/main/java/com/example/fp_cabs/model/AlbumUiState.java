@@ -15,7 +15,8 @@ import java.util.Map;
 public final class AlbumUiState {
     private final List<Itinerary> savedItineraries;
     private final List<Itinerary> finishedItineraries;
-    private final Map<String, String> thumbnailPaths;
+    /** Foto pratinjau per itinerary selesai (id → beberapa foto pertama), untuk carousel Album. */
+    private final Map<String, List<TripPhotoEntity>> previewPhotos;
     private final boolean isLoading;
     @Nullable
     private final String errorMessage;
@@ -29,7 +30,7 @@ public final class AlbumUiState {
     public AlbumUiState(
             @NonNull List<Itinerary> savedItineraries,
             @NonNull List<Itinerary> finishedItineraries,
-            @NonNull Map<String, String> thumbnailPaths,
+            @NonNull Map<String, List<TripPhotoEntity>> previewPhotos,
             boolean isLoading,
             @Nullable String errorMessage,
             @Nullable Itinerary selectedRecapItinerary,
@@ -38,7 +39,7 @@ public final class AlbumUiState {
     ) {
         this.savedItineraries = Collections.unmodifiableList(savedItineraries);
         this.finishedItineraries = Collections.unmodifiableList(finishedItineraries);
-        this.thumbnailPaths = Collections.unmodifiableMap(thumbnailPaths);
+        this.previewPhotos = Collections.unmodifiableMap(previewPhotos);
         this.isLoading = isLoading;
         this.errorMessage = errorMessage;
         this.selectedRecapItinerary = selectedRecapItinerary;
@@ -57,8 +58,8 @@ public final class AlbumUiState {
     }
 
     @NonNull
-    public Map<String, String> getThumbnailPaths() {
-        return thumbnailPaths;
+    public Map<String, List<TripPhotoEntity>> getPreviewPhotos() {
+        return previewPhotos;
     }
 
     public boolean isLoading() {

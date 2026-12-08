@@ -47,7 +47,10 @@ public final class AlbumViewModel extends ViewModel {
 
     private List<Itinerary> savedList = new ArrayList<>();
     private List<Itinerary> finishedList = new ArrayList<>();
-    private Map<String, String> thumbnails = new HashMap<>();
+    /** Jumlah foto pratinjau per perjalanan di carousel Album. */
+    private static final int PREVIEW_PHOTO_LIMIT = 8;
+
+    private Map<String, List<TripPhotoEntity>> previewPhotos = new HashMap<>();
     @Nullable
     private Itinerary recapItinerary;
     private List<TripPhotoEntity> recapPhotos = new ArrayList<>();
@@ -117,15 +120,16 @@ public final class AlbumViewModel extends ViewModel {
         String uid = authRepository.getCurrentUserId();
         if (uid != null && !finished.isEmpty()) {
             executors.io().execute(() -> {
-                Map<String, String> newThumbs = new HashMap<>();
+                Map<String, List<TripPhotoEntity>> newPreviews = new HashMap<>();
                 for (Itinerary fin : finished) {
-                    String path = photoRepository.getFirstExistingPhotoPathSync(uid, fin.getId());
-                    if (path != null) {
-                        newThumbs.put(fin.getId(), path);
+                    List<TripPhotoEntity> photos =
+                            photoRepository.getPreviewPhotosSync(uid, fin.getId(), PREVIEW_PHOTO_LIMIT);
+                    if (!photos.isEmpty()) {
+                        newPreviews.put(fin.getId(), photos);
                     }
                 }
                 executors.runOnMain(() -> {
-                    thumbnails = newThumbs;
+                    previewPhotos = newPreviews;
                     publishState(false, null);
                 });
             });
@@ -213,7 +217,7 @@ public final class AlbumViewModel extends ViewModel {
         uiState.setValue(new AlbumUiState(
                 new ArrayList<>(savedList),
                 new ArrayList<>(finishedList),
-                new HashMap<>(thumbnails),
+                new HashMap<>(previewPhotos),
                 loading,
                 error,
                 recapItinerary != null ? recapItinerary.copy() : null,

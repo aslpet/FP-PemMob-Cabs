@@ -9,17 +9,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,17 +43,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStatus
-import com.example.fp_cabs.ui.components.StartTripConfirmDialog
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.PreviewUiState
+import com.example.fp_cabs.ui.components.StartTripConfirmDialog
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,7 +127,7 @@ fun PreviewItineraryScreen(
                             OutlinedButton(
                                 onClick = onSaveClick,
                                 enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.small,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -143,7 +142,7 @@ fun PreviewItineraryScreen(
                                 else showStartConfirm = true
                             },
                             enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .weight(1.3f)
                                 .height(48.dp)
@@ -310,7 +309,7 @@ fun PreviewItineraryScreen(
                     value = titleDraft,
                     onValueChange = { titleDraft = it },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 )
             },

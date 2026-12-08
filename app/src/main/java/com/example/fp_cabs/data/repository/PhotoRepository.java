@@ -11,6 +11,7 @@ import com.example.fp_cabs.util.AppExecutors;
 import com.example.fp_cabs.util.ResultCallback;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -63,6 +64,26 @@ public final class PhotoRepository {
             return path;
         }
         return null;
+    }
+
+    /**
+     * Foto pratinjau satu perjalanan untuk Album: urut hari lalu waktu, hanya file yang masih ada,
+     * paling banyak {@code limit}. Dipanggil dari thread IO.
+     */
+    @NonNull
+    public List<TripPhotoEntity> getPreviewPhotosSync(
+            @NonNull String uid,
+            @NonNull String itineraryId,
+            int limit
+    ) {
+        List<TripPhotoEntity> result = new ArrayList<>();
+        for (TripPhotoEntity photo : photoDao.getPhotosByItinerarySync(uid, itineraryId)) {
+            if (result.size() >= limit) break;
+            if (photoStorage.fileExists(photo.filePath)) {
+                result.add(photo);
+            }
+        }
+        return result;
     }
 
     public boolean fileExists(@NonNull String filePath) {
