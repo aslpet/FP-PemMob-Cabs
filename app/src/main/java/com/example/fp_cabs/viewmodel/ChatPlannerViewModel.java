@@ -17,7 +17,9 @@ import com.example.fp_cabs.model.ChatMessage;
 import com.example.fp_cabs.model.ChatUiState;
 import com.example.fp_cabs.model.Itinerary;
 import com.example.fp_cabs.sensor.LocationTracker;
+import com.example.fp_cabs.sensor.PlaceNameResolver;
 import com.example.fp_cabs.util.OneTimeEvent;
+import com.example.fp_cabs.util.PlaceLabels;
 import com.example.fp_cabs.util.ResultCallback;
 import com.example.fp_cabs.util.UserFacingErrors;
 
@@ -25,7 +27,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Java ViewModel driving the 3-stage adaptive AI Chat Planner and Hybrid Scheduler finalization.
@@ -45,6 +46,7 @@ public final class ChatPlannerViewModel extends ViewModel {
     private final ItineraryScheduler scheduler;
     private final ItineraryRepository itineraryRepository;
     private final LocationTracker locationTracker;
+    private final PlaceNameResolver placeNameResolver;
 
     private final MutableLiveData<ChatUiState> uiState = new MutableLiveData<>();
     private final MutableLiveData<OneTimeEvent<String>> navigateToPreviewEvent = new MutableLiveData<>();
@@ -54,6 +56,9 @@ public final class ChatPlannerViewModel extends ViewModel {
     private boolean suggestGps = false;
     private boolean readyToFinalize = false;
     private FailedAction failedAction = FailedAction.NONE;
+    private boolean locatingStartPoint = false;
+    /** Naik setiap chat di-reset, supaya hasil GPS yang datang terlambat tidak masuk ke chat baru. */
+    private int chatGeneration = 0;
     @Nullable
     private String startPointLabel;
     @Nullable
@@ -65,12 +70,14 @@ public final class ChatPlannerViewModel extends ViewModel {
             @NonNull GeminiApiClient geminiClient,
             @NonNull ItineraryScheduler scheduler,
             @NonNull ItineraryRepository itineraryRepository,
-            @NonNull LocationTracker locationTracker
+            @NonNull LocationTracker locationTracker,
+            @NonNull PlaceNameResolver placeNameResolver
     ) {
         this.geminiClient = geminiClient;
         this.scheduler = scheduler;
         this.itineraryRepository = itineraryRepository;
         this.locationTracker = locationTracker;
+        this.placeNameResolver = placeNameResolver;
         resetChat();
     }
 
@@ -85,6 +92,8 @@ public final class ChatPlannerViewModel extends ViewModel {
     }
 
     public void resetChat() {
+        chatGeneration++;
+        locatingStartPoint = false;
         failedAction = FailedAction.NONE;
         conversation.clear();
         startPointLabel = null;
@@ -113,7 +122,7 @@ public final class ChatPlannerViewModel extends ViewModel {
             return;
         }
         ChatUiState current = uiState.getValue();
-        if (current != null && (current.isAiThinking() || current.isFinalizing())) {
+        if (current != null && (current.isAiThinking() || current.isFinalizing()) || locatingStartPoint) {
             return;
         }
 
@@ -163,23 +172,87 @@ public final class ChatPlannerViewModel extends ViewModel {
     }
 
     public void attachCurrentGpsStartPoint() {
+        ChatUiState current = uiState.getValue();
+        if (locatingStartPoint || (current != null && (current.isAiThinking() || current.isFinalizing()))) {
+            return;
+        }
         failedAction = FailedAction.NONE;
+        locatingStartPoint = true;
+        publishState(false, false, null, null);
+        int generation = chatGeneration;
+
         locationTracker.getCurrentLocationOnce(new ResultCallback<>() {
             @Override
             public void onSuccess(@NonNull Location location) {
-                startLat = location.getLatitude();
-                startLng = location.getLongitude();
-                startPointLabel = String.format(Locale.US, "Lokasi GPS Saya (%.5f, %.5f)", startLat, startLng);
-                sendMessage("Titik awal keberangkatanku dari " + startPointLabel);
+                if (generation != chatGeneration) return;
+                double lat = location.getLatitude();
+                double lng = location.getLongitude();
+                placeNameResolver.resolve(lat, lng, place -> {
+                    if (generation == chatGeneration) {
+                        onStartPointResolved(lat, lng, place);
+                    }
+                });
             }
 
             @Override
             public void onError(@NonNull String errorMessage) {
+                if (generation != chatGeneration) return;
                 // Pesan dari LocationTracker sudah berbahasa Indonesia, jadi tidak perlu dipetakan.
+                locatingStartPoint = false;
                 failedAction = FailedAction.GPS;
                 publishState(false, false, null, errorMessage);
             }
         });
+    }
+
+    /**
+     * Titik awal dari GPS sudah diketahui namanya. Di awal percakapan cukup dibalas secara lokal
+     * (tanpa memanggil Gemini, jadi cepat dan tidak bisa kena "server sibuk"). Kalau AI sedang
+     * menanyakan titik awal di tengah obrolan, nama tempatnya dikirim ke AI.
+     */
+    private void onStartPointResolved(double lat, double lng, @NonNull PlaceLabels.Place place) {
+        locatingStartPoint = false;
+        startLat = lat;
+        startLng = lng;
+        startPointLabel = place.label;
+
+        if (hasUserMessage()) {
+            sendMessage("Titik awal keberangkatanku: " + place.label);
+            return;
+        }
+
+        long now = System.currentTimeMillis();
+        conversation.add(new ChatMessage(
+                "user_" + now,
+                ChatMessage.Role.USER,
+                "Aku berangkat dari lokasiku sekarang (" + place.label + ").",
+                null,
+                now
+        ));
+        String where = place.city != null ? place.city : "sekitar sini";
+        currentQuickReplies = Arrays.asList(
+                "Hari ini keliling " + where + ", kulineran",
+                "Besok seharian wisata di " + where,
+                "Akhir pekan 2 hari dari " + where
+        );
+        conversation.add(new ChatMessage(
+                "model_" + (now + 1),
+                ChatMessage.Role.MODEL,
+                "Oke, titik awalmu di " + place.label + ". Sekarang ceritakan mau ke mana, kapan, dan mau ngapain ya.",
+                currentQuickReplies,
+                now + 1
+        ));
+        suggestGps = false;
+        publishState(false, false, null, null);
+    }
+
+    private boolean hasUserMessage() {
+        for (ChatMessage m : conversation) {
+            if (m.getRole() == ChatMessage.Role.USER) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void finalizeItinerary() {
@@ -270,7 +343,8 @@ public final class ChatPlannerViewModel extends ViewModel {
                 startLat,
                 startLng,
                 error,
-                error != null && failedAction != FailedAction.NONE
+                error != null && failedAction != FailedAction.NONE,
+                locatingStartPoint
         ));
     }
 }

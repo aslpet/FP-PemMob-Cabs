@@ -139,6 +139,7 @@ fun ChatPlannerScreen(
     }
 
     val isBusy = uiState.isAiThinking || uiState.isFinalizing
+    val isLocating = uiState.isLocatingStartPoint
     val showFinalizeCard = uiState.isReadyToFinalize() && !uiState.isAiThinking
     val itemCount = uiState.messages.size +
         (if (uiState.isAiThinking) 1 else 0) +
@@ -185,6 +186,7 @@ fun ChatPlannerScreen(
                     PlannerWelcome(
                         prompts = uiState.quickReplies,
                         showGpsOption = uiState.isSuggestGpsStartPoint() && uiState.startPointLabel == null,
+                        isLocating = isLocating,
                         onPromptClick = onSendMessage,
                         onGpsClick = requestGpsStartPoint
                     )
@@ -199,7 +201,7 @@ fun ChatPlannerScreen(
                             UserMessageBubble(text = msg.text, maxWidth = userBubbleMaxWidth)
                         } else {
                             // Pilihan jawaban hanya tampil di balasan AI terakhir.
-                            val isLatest = index == lastIndex && !isBusy
+                            val isLatest = index == lastIndex && !isBusy && !isLocating
                             val showGpsOption = isLatest &&
                                 uiState.isSuggestGpsStartPoint() &&
                                 uiState.startPointLabel == null
@@ -272,7 +274,7 @@ fun ChatPlannerScreen(
             ChatInputBar(
                 value = inputText,
                 onValueChange = { inputText = it },
-                sendEnabled = inputText.isNotBlank() && !isBusy,
+                sendEnabled = inputText.isNotBlank() && !isBusy && !isLocating,
                 onSend = {
                     val toSend = inputText
                     inputText = ""
@@ -312,10 +314,11 @@ private fun ChatTopBar(
     onNewChatClick: () -> Unit
 ) {
     val cabsColors = LocalCabsColors.current
-    val isBusy = uiState.isAiThinking || uiState.isFinalizing
+    val isBusy = uiState.isAiThinking || uiState.isFinalizing || uiState.isLocatingStartPoint
     val status = when {
         uiState.isFinalizing -> uiState.finalizingStageLabel ?: "Menyusun itinerary…"
         uiState.isAiThinking -> "Sedang berpikir…"
+        uiState.isLocatingStartPoint -> "Mencari lokasimu…"
         else -> "Siap merencanakan perjalananmu"
     }
 

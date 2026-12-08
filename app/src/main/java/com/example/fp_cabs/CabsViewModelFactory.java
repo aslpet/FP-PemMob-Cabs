@@ -14,6 +14,7 @@ import com.example.fp_cabs.data.repository.PhotoRepository;
 import com.example.fp_cabs.domain.ItineraryScheduler;
 import com.example.fp_cabs.sensor.CompassSensorManager;
 import com.example.fp_cabs.sensor.LocationTracker;
+import com.example.fp_cabs.sensor.PlaceNameResolver;
 import com.example.fp_cabs.util.AppExecutors;
 import com.example.fp_cabs.viewmodel.ActiveTripViewModel;
 import com.example.fp_cabs.viewmodel.AlbumViewModel;
@@ -34,6 +35,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     private final TomTomApiClient tomTomApiClient;
     private final ItineraryScheduler itineraryScheduler;
     private final LocationTracker locationTracker;
+    private final PlaceNameResolver placeNameResolver;
     private final CompassSensorManager compassSensorManager;
     private final AppExecutors executors;
 
@@ -47,6 +49,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             @NonNull TomTomApiClient tomTomApiClient,
             @NonNull ItineraryScheduler itineraryScheduler,
             @NonNull LocationTracker locationTracker,
+            @NonNull PlaceNameResolver placeNameResolver,
             @NonNull CompassSensorManager compassSensorManager,
             @NonNull AppExecutors executors
     ) {
@@ -59,6 +62,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
         this.tomTomApiClient = tomTomApiClient;
         this.itineraryScheduler = itineraryScheduler;
         this.locationTracker = locationTracker;
+        this.placeNameResolver = placeNameResolver;
         this.compassSensorManager = compassSensorManager;
         this.executors = executors;
     }
@@ -71,7 +75,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             return (T) new AuthViewModel(authRepository, itineraryRepository, themePreferenceManager, onboardingPreferences);
         }
         if (modelClass.isAssignableFrom(ChatPlannerViewModel.class)) {
-            return (T) new ChatPlannerViewModel(geminiApiClient, itineraryScheduler, itineraryRepository, locationTracker);
+            return (T) new ChatPlannerViewModel(geminiApiClient, itineraryScheduler, itineraryRepository, locationTracker, placeNameResolver);
         }
         if (modelClass.isAssignableFrom(PreviewViewModel.class)) {
             return (T) new PreviewViewModel(authRepository, itineraryRepository, tomTomApiClient, itineraryScheduler, executors);

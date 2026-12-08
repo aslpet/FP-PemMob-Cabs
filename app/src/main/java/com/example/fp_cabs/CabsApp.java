@@ -18,6 +18,7 @@ import com.example.fp_cabs.domain.ItineraryScheduler;
 import com.example.fp_cabs.sensor.CameraCaptureManager;
 import com.example.fp_cabs.sensor.CompassSensorManager;
 import com.example.fp_cabs.sensor.LocationTracker;
+import com.example.fp_cabs.sensor.PlaceNameResolver;
 import com.example.fp_cabs.util.AppExecutors;
 
 import org.maplibre.android.MapLibre;
@@ -37,6 +38,7 @@ public class CabsApp extends Application {
     private TomTomApiClient tomTomApiClient;
     private ItineraryScheduler itineraryScheduler;
     private LocationTracker locationTracker;
+    private PlaceNameResolver placeNameResolver;
     private CompassSensorManager compassSensorManager;
     private CameraCaptureManager cameraCaptureManager;
     private CabsViewModelFactory viewModelFactory;
@@ -69,6 +71,7 @@ public class CabsApp extends Application {
         itineraryScheduler = new ItineraryScheduler(geminiApiClient, tomTomApiClient, executors);
 
         locationTracker = new LocationTracker(this);
+        placeNameResolver = new PlaceNameResolver(this, executors);
         compassSensorManager = new CompassSensorManager(this);
         cameraCaptureManager = new CameraCaptureManager(this, photoRepository, executors);
 
@@ -82,6 +85,7 @@ public class CabsApp extends Application {
                 tomTomApiClient,
                 itineraryScheduler,
                 locationTracker,
+                placeNameResolver,
                 compassSensorManager,
                 executors
         );

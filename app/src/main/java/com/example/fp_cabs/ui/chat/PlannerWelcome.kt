@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ import com.example.fp_cabs.ui.theme.LocalCabsColors
 fun PlannerWelcome(
     prompts: List<String>,
     showGpsOption: Boolean,
+    isLocating: Boolean,
     onPromptClick: (String) -> Unit,
     onGpsClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -77,10 +79,12 @@ fun PlannerWelcome(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (showGpsOption) {
                 PromptCard(
-                    text = "Mulai dari lokasiku sekarang",
+                    text = if (isLocating) "Mencari lokasimu…" else "Mulai dari lokasiku sekarang",
                     icon = Icons.Rounded.MyLocation,
                     iconTint = MaterialTheme.colorScheme.primary,
                     iconBackground = MaterialTheme.colorScheme.primaryContainer,
+                    enabled = !isLocating,
+                    loading = isLocating,
                     onClick = onGpsClick
                 )
             }
@@ -90,6 +94,7 @@ fun PlannerWelcome(
                     icon = iconForPrompt(prompt),
                     iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                     iconBackground = MaterialTheme.colorScheme.surfaceVariant,
+                    enabled = !isLocating,
                     onClick = { onPromptClick(prompt) }
                 )
             }
@@ -103,10 +108,13 @@ private fun PromptCard(
     icon: ImageVector,
     iconTint: Color,
     iconBackground: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    loading: Boolean = false
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -132,12 +140,20 @@ private fun PromptCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = LocalCabsColors.current.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
+            if (loading) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = LocalCabsColors.current.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

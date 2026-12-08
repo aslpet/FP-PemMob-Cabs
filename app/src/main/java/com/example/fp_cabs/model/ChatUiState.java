@@ -27,6 +27,7 @@ public final class ChatUiState {
     @Nullable
     private final String errorMessage;
     private final boolean retryAvailable;
+    private final boolean locatingStartPoint;
 
     public ChatUiState(
             @NonNull List<ChatMessage> messages,
@@ -40,7 +41,8 @@ public final class ChatUiState {
             @Nullable Double startLat,
             @Nullable Double startLng,
             @Nullable String errorMessage,
-            boolean retryAvailable
+            boolean retryAvailable,
+            boolean locatingStartPoint
     ) {
         this.messages = Collections.unmodifiableList(messages);
         this.quickReplies = Collections.unmodifiableList(quickReplies);
@@ -54,6 +56,7 @@ public final class ChatUiState {
         this.startLng = startLng;
         this.errorMessage = errorMessage;
         this.retryAvailable = retryAvailable;
+        this.locatingStartPoint = locatingStartPoint;
     }
 
     @NonNull
@@ -108,6 +111,11 @@ public final class ChatUiState {
     }
 
     /** True jika error terakhir berasal dari aksi yang bisa diulang lewat tombol "Coba lagi". */
+    /** True selama lokasi GPS diambil dan diubah jadi nama tempat. */
+    public boolean isLocatingStartPoint() {
+        return locatingStartPoint;
+    }
+
     public boolean isRetryAvailable() {
         return retryAvailable;
     }
