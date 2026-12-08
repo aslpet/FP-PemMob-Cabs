@@ -1,5 +1,7 @@
 package com.example.fp_cabs.ui.chat
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -573,7 +575,9 @@ private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = cabsColors.onAiContainer
             )
+            val press = remember { MutableInteractionSource() }
             Button(
+                interactionSource = press,
                 onClick = onClick,
                 enabled = enabled,
                 shape = MaterialTheme.shapes.small,
@@ -582,7 +586,7 @@ private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                modifier = Modifier.heightIn(min = 40.dp)
+                modifier = Modifier.pressScale(press).heightIn(min = 40.dp)
             ) {
                 Text("Buat itinerary", style = MaterialTheme.typography.labelLarge)
             }

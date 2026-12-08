@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.trip
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -113,7 +116,9 @@ private fun OptionCard(
     border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 ) {
     val haptics = rememberCabsHaptics()
+    val press = remember { MutableInteractionSource() }
     Surface(
+        interactionSource = press,
         onClick = {
             haptics.tick()
             onClick()
@@ -121,7 +126,7 @@ private fun OptionCard(
         shape = MaterialTheme.shapes.medium,
         color = containerColor,
         border = border,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.pressScale(press).fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

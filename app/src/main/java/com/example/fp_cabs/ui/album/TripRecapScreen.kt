@@ -1,5 +1,7 @@
 package com.example.fp_cabs.ui.album
 
+import com.example.fp_cabs.ui.components.SkeletonScreen
+import com.example.fp_cabs.ui.components.SkeletonBlock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,9 +101,7 @@ fun TripRecapScreen(
         }
 
         if (uiState.isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            RecapSkeleton()
             return@Column
         }
 
@@ -255,6 +254,43 @@ private fun PhotoGrid(photos: List<TripPhotoEntity>, onOpen: (Int) -> Unit) {
                     )
                 }
                 repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Kerangka Recap: sampul, tiga kotak angka, lalu peta jejak perjalanan. */
+@Composable
+private fun RecapSkeleton() {
+    SkeletonScreen {
+        Column(
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            SkeletonBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp),
+                shape = MaterialTheme.shapes.large
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(70.dp),
+                        shape = MaterialTheme.shapes.small
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkeletonBlock(modifier = Modifier.size(width = 140.dp, height = 18.dp))
+                SkeletonBlock(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp),
+                    shape = MaterialTheme.shapes.large
+                )
             }
         }
     }

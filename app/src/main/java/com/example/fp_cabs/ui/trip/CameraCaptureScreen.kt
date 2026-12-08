@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.trip
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -279,14 +282,18 @@ fun CameraCaptureScreen(
             }
 
             // Tombol rana: cincin putih 76 dp dengan lingkaran 62 dp di dalamnya.
+            val shutterPress = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
+                    .pressScale(shutterPress, pressedScale = 0.88f)
                     .size(76.dp)
                     .border(3.dp, onCameraColor, CircleShape)
                     .padding(7.dp)
                     .clip(CircleShape)
                     .background(if (hasPermission) onCameraColor else onCameraColor.copy(alpha = 0.4f))
                     .clickable(
+                        interactionSource = shutterPress,
+                        indication = LocalIndication.current,
                         enabled = hasPermission && !isCapturing,
                         onClickLabel = "Ambil foto",
                         role = Role.Button

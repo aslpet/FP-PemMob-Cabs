@@ -3,6 +3,7 @@ package com.example.fp_cabs.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -99,7 +101,9 @@ fun DialogIconBadge(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(iconSize)
+            modifier = Modifier
+                .size(iconSize)
+                .popIn()
         )
     }
 }
@@ -114,7 +118,7 @@ fun DialogStatTile(value: String, label: String, modifier: Modifier = Modifier) 
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = value,
+            text = rememberCountUp(value),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1
@@ -137,12 +141,15 @@ fun CabsPrimaryButton(
     enabled: Boolean = true,
     leading: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.small,
         contentPadding = PaddingValues(horizontal = 20.dp),
+        interactionSource = interaction,
         modifier = modifier
+            .pressScale(interaction)
             .fillMaxWidth()
             .height(52.dp)
     ) {
@@ -161,6 +168,7 @@ fun CabsOutlinedButton(
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     leading: (@Composable RowScope.() -> Unit)? = null
 ) {
+    val interaction = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
@@ -168,7 +176,9 @@ fun CabsOutlinedButton(
         border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor),
         contentPadding = PaddingValues(horizontal = 20.dp),
+        interactionSource = interaction,
         modifier = modifier
+            .pressScale(interaction)
             .fillMaxWidth()
             .height(52.dp)
     ) {

@@ -37,7 +37,9 @@ public final class AlbumViewModel extends ViewModel {
                     Collections.emptyList(),
                     Collections.emptyList(),
                     Collections.emptyMap(),
-                    false,
+                    // Dianggap memuat sampai Firestore mengirim daftar pertama, supaya Album tidak
+                    // sempat menampilkan "Belum ada perjalanan" sebelum datanya datang.
+                    true,
                     null,
                     null,
                     Collections.emptyList(),

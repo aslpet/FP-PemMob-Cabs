@@ -1,5 +1,7 @@
 package com.example.fp_cabs.ui.chat
 
+import com.example.fp_cabs.ui.components.popIn
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -159,11 +161,15 @@ private enum class StepState { DONE, ACTIVE, PENDING }
 @Composable
 private fun StepRow(title: String, state: StepState) {
     val cabsColors = LocalCabsColors.current
-    val badgeColor = when (state) {
-        StepState.DONE -> MaterialTheme.colorScheme.primary
-        StepState.ACTIVE -> MaterialTheme.colorScheme.primaryContainer
-        StepState.PENDING -> MaterialTheme.colorScheme.surfaceVariant
-    }
+    val badgeColor by animateColorAsState(
+        targetValue = when (state) {
+            StepState.DONE -> MaterialTheme.colorScheme.primary
+            StepState.ACTIVE -> MaterialTheme.colorScheme.primaryContainer
+            StepState.PENDING -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        animationSpec = tween(350),
+        label = "step_badge"
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -179,7 +185,9 @@ private fun StepRow(title: String, state: StepState) {
                     painter = painterResource(R.drawable.ic_check),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .popIn()
                 )
                 StepState.ACTIVE -> {
                     val pulse = rememberInfiniteTransition(label = "step_pulse")

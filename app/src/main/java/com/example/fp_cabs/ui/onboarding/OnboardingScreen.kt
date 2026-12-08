@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.onboarding
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -143,13 +146,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             )
         }
 
+        val press = remember { MutableInteractionSource() }
         Button(
+            interactionSource = press,
             onClick = {
                 if (isLast) onFinish()
                 else scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
             },
             shape = MaterialTheme.shapes.small,
-            modifier = Modifier
+            modifier = Modifier.pressScale(press)
                 .fillMaxWidth()
                 .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 40.dp)
                 .height(52.dp)

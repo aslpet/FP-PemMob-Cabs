@@ -38,6 +38,7 @@ import com.example.fp_cabs.ui.trip.ActiveTripScreen
 import com.example.fp_cabs.ui.trip.CameraCaptureScreen
 import com.example.fp_cabs.util.OneTimeEvent
 import java.io.File
+import com.example.fp_cabs.ui.preview.AddPlaceBottomSheet
 import com.example.fp_cabs.ui.preview.EditStopBottomSheet
 import com.example.fp_cabs.ui.preview.PreviewItineraryScreen
 import com.example.fp_cabs.ui.auth.LoginScreen
@@ -78,6 +79,34 @@ class DesignPreviewActivity : ComponentActivity() {
                     "delay" -> ActiveTripPreview(OneTimeEvent(TripEvent.delay(25)))
                     "daydone" -> ActiveTripPreview(OneTimeEvent(TripEvent.dayCompleted(1)))
                     "tripdone" -> ActiveTripPreview(OneTimeEvent(TripEvent.tripCompleted("sample")))
+                    // Kerangka (skeleton) saat memuat.
+                    "albumloading" -> WithNavBar("album") {
+                        AlbumPreview(it, AlbumUiState(emptyList(), emptyList(), emptyMap(), true, null, null, emptyList(), 0))
+                    }
+                    "recaploading" -> RecapPreview(
+                        AlbumUiState(emptyList(), emptyList(), emptyMap(), true, null, null, emptyList(), 0),
+                        openViewer = false
+                    )
+                    "itineraryloading" -> PreviewItineraryScreen(
+                        uiState = PreviewUiState(null, true, false, false, true, 0, 0, null, false, null),
+                        onNavigateBack = {}, onSelectTimelineDay = {}, onSelectMapDay = {}, onUpdateTitle = {},
+                        onUpdateStop = { _, _, _, _, _ -> }, onMoveStop = { _, _ -> }, onDeleteStop = {},
+                        onSearchPlaces = {}, onClearAutocomplete = {}, onAddPlace = { _, _ -> },
+                        onSaveClick = {}, onStartOrResumeClick = {}, onClearError = {}
+                    )
+                    "triploading" -> ActiveTripScreen(
+                        uiState = TripUiState(null, null, emptyList(), null, null, 0f, "", "", 0.0, 0, 0, false, false, true, null),
+                        tripEvent = null,
+                        onStartSensors = {}, onStopSensors = {}, onNavigateBack = {},
+                        onOpenCamera = { _, _, _, _, _, _ -> }, onManualArrived = {}, onConfirmStopDone = {},
+                        onSkipStop = {}, onOpenDelayDialog = {}, onShiftSchedule = {}, onRequestAiReplan = {},
+                        onApplyAiReplan = {}, onRestAndSave = {}, onContinueNextDay = {}, onFinishTripEarly = {},
+                        onNavigateAlbumSaved = {}, onNavigateRecap = {}
+                    )
+                    "searchloading" -> AddPlaceBottomSheet(
+                        totalDays = 1, initialDay = 1, results = emptyList(), isSearching = true,
+                        onQueryChange = {}, onSelectPlace = { _, _ -> }, onDismiss = {}
+                    )
                     "profile" -> WithNavBar("profile") {
                         ProfileScreen(
                             uiState = AuthUiState(

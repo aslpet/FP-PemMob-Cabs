@@ -1,5 +1,12 @@
 package com.example.fp_cabs.ui.album
 
+import com.example.fp_cabs.ui.components.SkeletonScreen
+import com.example.fp_cabs.ui.components.SkeletonBlock
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.LocalIndication
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,7 +104,24 @@ fun AlbumScreen(
     var dismissedError by remember(errorMessage) { mutableStateOf(false) }
     val showError = errorMessage != null && !dismissedError
 
-    if (saved.isEmpty() && finished.isEmpty()) {
+    // Firestore tidak mengirim apa pun saat gagal; jangan biarkan kerangka tampil selamanya.
+    var loadingTimedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(8_000)
+        loadingTimedOut = true
+    }
+    val showSkeleton = uiState.isLoading && !loadingTimedOut && saved.isEmpty() && finished.isEmpty()
+
+    if (showSkeleton) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(outerPadding)
+        ) {
+            AlbumHeader(summary = null)
+            AlbumSkeleton()
+        }
+    } else if (saved.isEmpty() && finished.isEmpty()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -222,6 +246,53 @@ private fun AlbumHeader(summary: String?) {
     }
 }
 
+/** Kerangka Album selama daftar perjalanan dimuat: strip rencana + satu bagian kenangan. */
+@Composable
+private fun AlbumSkeleton() {
+    SkeletonScreen {
+        Column {
+            SkeletonBlock(
+                modifier = Modifier
+                    .padding(start = 24.dp, top = 12.dp, bottom = 10.dp)
+                    .size(width = 72.dp, height = 20.dp)
+            )
+            Row(
+                modifier = Modifier.padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                repeat(3) {
+                    SkeletonBlock(
+                        modifier = Modifier.size(PlanTileWidth, PlanTileHeight),
+                        shape = if (it == 0) MaterialTheme.shapes.small else RectangleShape
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SkeletonBlock(modifier = Modifier.size(36.dp), shape = CircleShape)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkeletonBlock(modifier = Modifier.size(width = 160.dp, height = 16.dp))
+                    SkeletonBlock(modifier = Modifier.size(width = 200.dp, height = 12.dp))
+                }
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                repeat(2) {
+                    SkeletonBlock(
+                        modifier = Modifier.size(MemoryCardWidth, MemoryCardHeight),
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -254,11 +325,13 @@ private fun PlanStrip(
 
     if (plans.isEmpty()) {
         // Tanpa rencana, satu tile "+" sendirian terlihat janggal: ganti dengan ajakan selebar layar.
+        val pressNewPlan = remember { MutableInteractionSource() }
         Surface(
+            interactionSource = pressNewPlan,
             onClick = onNewPlan,
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surfaceVariant,
-            modifier = Modifier
+            modifier = Modifier.pressScale(pressNewPlan)
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .height(72.dp)
@@ -300,11 +373,13 @@ private fun PlanStrip(
             )
         }
         item(key = "new-plan") {
+            val pressNewPlan = remember { MutableInteractionSource() }
             Surface(
+                interactionSource = pressNewPlan,
                 onClick = onNewPlan,
                 shape = endShape,
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
+                modifier = Modifier.pressScale(pressNewPlan)
                     .width(72.dp)
                     .height(PlanTileHeight)
             ) {
@@ -335,13 +410,17 @@ private fun PlanTile(
     val haptics = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
     val label = itinerary.title.ifBlank { itinerary.city.orEmpty() }
+    val press = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
+            .pressScale(press)
             .width(PlanTileWidth)
             .height(PlanTileHeight)
             .clip(shape)
             .combinedClickable(
+                interactionSource = press,
+                indication = LocalIndication.current,
                 onClickLabel = "Buka $label",
                 onLongClickLabel = "Opsi untuk $label",
                 onClick = onClick,
@@ -440,11 +519,13 @@ private fun TripMemorySection(
                 }
             }
             item(key = "recap") {
+                val pressRecap = remember { MutableInteractionSource() }
                 Surface(
+                    interactionSource = pressRecap,
                     onClick = onOpenRecap,
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
+                    modifier = Modifier.pressScale(pressRecap)
                         .width(120.dp)
                         .height(MemoryCardHeight)
                 ) {
@@ -559,13 +640,20 @@ private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
     val timeStr = remember(photo.takenAt) {
         SimpleDateFormat("EEE, HH.mm", Locale.forLanguageTag("id")).format(Date(photo.takenAt))
     }
+    val press = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
+            .pressScale(press, pressedScale = 0.97f)
             .width(MemoryCardWidth)
             .height(MemoryCardHeight)
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClickLabel = "Buka recap", onClick = onClick)
+            .clickable(
+                interactionSource = press,
+                indication = LocalIndication.current,
+                onClickLabel = "Buka recap",
+                onClick = onClick
+            )
     ) {
         AsyncImage(
             model = File(photo.filePath),

@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.preview
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,12 +108,14 @@ fun TimelineTab(
 
         if (isEditable) {
             item(key = "add_stop_btn") {
+                val pressAdd = remember { MutableInteractionSource() }
                 OutlinedButton(
+                    interactionSource = pressAdd,
                     onClick = onAddPlaceClick,
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                    modifier = Modifier
+                    modifier = Modifier.pressScale(pressAdd)
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp, vertical = 8.dp)
                         .height(52.dp)
@@ -247,13 +252,15 @@ private fun TimelineStopCard(
         }
 
         Column(modifier = Modifier.weight(1f)) {
+            val pressCard = remember { MutableInteractionSource() }
             Surface(
+                interactionSource = pressCard,
                 onClick = onClick,
                 enabled = isEditable,
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.pressScale(pressCard).fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

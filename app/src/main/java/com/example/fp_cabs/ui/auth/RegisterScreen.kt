@@ -1,5 +1,7 @@
 package com.example.fp_cabs.ui.auth
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -126,11 +128,13 @@ fun RegisterScreen(
 
             uiState.errorMessage?.let { AuthError(it) }
 
+            val press = remember { MutableInteractionSource() }
             Button(
+                interactionSource = press,
                 onClick = { onRegisterClick(displayName, email, password) },
                 enabled = !uiState.isLoading,
                 shape = MaterialTheme.shapes.small,
-                modifier = Modifier
+                modifier = Modifier.pressScale(press)
                     .padding(top = 8.dp)
                     .fillMaxWidth()
                     .height(52.dp)

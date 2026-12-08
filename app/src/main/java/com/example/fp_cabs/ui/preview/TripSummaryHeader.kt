@@ -1,5 +1,6 @@
 package com.example.fp_cabs.ui.preview
 
+import com.example.fp_cabs.ui.components.rememberCountUp
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -128,7 +129,7 @@ private fun SummaryStat(
             Text(label, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            text = value,
+            text = rememberCountUp(value),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

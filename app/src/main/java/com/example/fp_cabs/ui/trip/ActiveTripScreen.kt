@@ -1,5 +1,9 @@
 package com.example.fp_cabs.ui.trip
 
+import androidx.compose.ui.graphics.RectangleShape
+import com.example.fp_cabs.ui.components.SkeletonBlock
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -206,7 +209,9 @@ fun ActiveTripScreen(
                         .onSizeChanged { guidanceHeightPx = it.height }
                         .padding(bottom = 24.dp)
                 ) {
-                    if (activeStop != null) {
+                    if (uiState.isLoading) {
+                        GuidancePanelSkeleton()
+                    } else if (activeStop != null) {
                         TripGuidancePanel(
                             uiState = uiState,
                             activeStop = activeStop,
@@ -224,7 +229,7 @@ fun ActiveTripScreen(
                     }
                 }
 
-                TodaySchedule(
+                if (!uiState.isLoading) TodaySchedule(
                     stops = uiState.activeDayStops,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -237,9 +242,8 @@ fun ActiveTripScreen(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                // Peta belum bisa digambar tanpa itinerary: tampilkan latar peta yang berkilau.
+                SkeletonBlock(modifier = Modifier.fillMaxSize(), shape = RectangleShape)
             } else if (itinerary == null) {
                 TripLoadError(message = uiState.errorMessage, onNavigateBack = onNavigateBack)
             } else {
@@ -406,7 +410,9 @@ fun ActiveTripScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.End
                 ) {
+                    val pressCamera = remember { MutableInteractionSource() }
                     FloatingActionButton(
+                        interactionSource = pressCamera,
                         onClick = {
                             onOpenCamera(
                                 itinerary.id,
@@ -419,7 +425,8 @@ fun ActiveTripScreen(
                         },
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.pressScale(pressCamera)
                     ) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = "Buka kamera")
                     }
@@ -546,12 +553,14 @@ private fun MapCircleButton(
     onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val press = remember { MutableInteractionSource() }
     Surface(
+        interactionSource = press,
         onClick = onClick,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
-        modifier = Modifier.size(44.dp)
+        modifier = Modifier.pressScale(press).size(44.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(

@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.chat
 
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -92,13 +95,15 @@ private fun PromptCard(
     showLocationIcon: Boolean = false
 ) {
     val muted = LocalCabsColors.current.textMuted
+    val press = remember { MutableInteractionSource() }
     Surface(
+        interactionSource = press,
         onClick = onClick,
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.pressScale(press).fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),

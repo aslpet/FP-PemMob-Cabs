@@ -1,5 +1,11 @@
 package com.example.fp_cabs.ui.trip
 
+import com.example.fp_cabs.ui.components.SkeletonScreen
+import com.example.fp_cabs.ui.components.SkeletonBlock
+import com.example.fp_cabs.ui.components.popIn
+import androidx.compose.animation.animateColorAsState
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -147,24 +153,64 @@ fun TripGuidancePanel(
 private fun PanelButton(text: String, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val padding = PaddingValues(horizontal = 6.dp, vertical = 12.dp)
     if (primary) {
+        val press = remember { MutableInteractionSource() }
         Button(
+            interactionSource = press,
             onClick = onClick,
             shape = MaterialTheme.shapes.small,
             contentPadding = padding,
-            modifier = modifier
+            modifier = modifier.pressScale(press)
         ) {
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     } else {
+        val press = remember { MutableInteractionSource() }
         OutlinedButton(
+            interactionSource = press,
             onClick = onClick,
             shape = MaterialTheme.shapes.small,
             contentPadding = padding,
             border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            modifier = modifier
+            modifier = modifier.pressScale(press)
         ) {
             Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** Kerangka panel panduan selama perjalanan dimuat (bentuknya sama dengan panel aslinya). */
+@Composable
+fun GuidancePanelSkeleton() {
+    SkeletonScreen {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                SkeletonBlock(modifier = Modifier.size(56.dp), shape = CircleShape)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeletonBlock(modifier = Modifier.size(width = 56.dp, height = 12.dp))
+                    SkeletonBlock(modifier = Modifier.size(width = 200.dp, height = 20.dp))
+                    SkeletonBlock(modifier = Modifier.size(width = 160.dp, height = 14.dp))
+                }
+            }
+            SkeletonBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp),
+                shape = CircleShape
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = MaterialTheme.shapes.small
+                    )
+                }
+            }
         }
     }
 }
@@ -178,6 +224,15 @@ fun TodaySchedule(stops: List<ItineraryStop>, modifier: Modifier = Modifier) {
         stops.forEach { stop ->
             val done = stop.status == StopStatus.DONE || stop.status == StopStatus.SKIPPED
             val active = stop.status == StopStatus.ACTIVE
+            val badgeColor by animateColorAsState(
+                targetValue = when {
+                    done -> cabsColors.success
+                    active -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                animationSpec = tween(350),
+                label = "schedule_badge"
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -185,14 +240,7 @@ fun TodaySchedule(stops: List<ItineraryStop>, modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
-                        .background(
-                            when {
-                                done -> cabsColors.success
-                                active -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            CircleShape
-                        )
+                        .background(badgeColor, CircleShape)
                         .then(
                             if (!done && !active) Modifier.border(1.dp, cabsColors.outlineStrong, CircleShape) else Modifier
                         ),
@@ -203,10 +251,13 @@ fun TodaySchedule(stops: List<ItineraryStop>, modifier: Modifier = Modifier) {
                             painter = painterResource(R.drawable.ic_check),
                             contentDescription = if (stop.status == StopStatus.SKIPPED) "Dilewati" else "Selesai",
                             tint = Color.White,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier
+                                .size(13.dp)
+                                .popIn()
                         )
                         active -> Box(
                             modifier = Modifier
+                                .popIn()
                                 .size(8.dp)
                                 .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
                         )

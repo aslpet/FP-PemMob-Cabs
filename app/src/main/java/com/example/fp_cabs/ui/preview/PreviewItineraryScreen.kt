@@ -1,5 +1,10 @@
 package com.example.fp_cabs.ui.preview
 
+import androidx.compose.foundation.shape.CircleShape
+import com.example.fp_cabs.ui.components.SkeletonScreen
+import com.example.fp_cabs.ui.components.SkeletonBlock
+import com.example.fp_cabs.ui.components.pressScale
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -141,20 +146,24 @@ fun PreviewItineraryScreen(
                         // Figma menaruh "Tambah destinasi" di sini; "Simpan" dipertahankan karena
                         // itulah satu-satunya cara menyimpan itinerary tanpa langsung memulainya.
                         if (uiState.isEditable) {
+                            val pressSave = remember { MutableInteractionSource() }
                             OutlinedButton(
+                                interactionSource = pressSave,
                                 onClick = onSaveClick,
                                 enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
                                 shape = MaterialTheme.shapes.small,
                                 border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier
+                                modifier = Modifier.pressScale(pressSave)
                                     .weight(1f)
                                     .height(52.dp)
                             ) {
                                 Text("Simpan", style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                        val pressStart = remember { MutableInteractionSource() }
                         Button(
+                            interactionSource = pressStart,
                             onClick = {
                                 // Memulai mengubah status secara permanen, jadi minta konfirmasi dulu.
                                 if (itinerary.status == ItineraryStatus.IN_PROGRESS) onStartOrResumeClick()
@@ -162,7 +171,7 @@ fun PreviewItineraryScreen(
                             },
                             enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
+                            modifier = Modifier.pressScale(pressStart)
                                 .weight(1f)
                                 .height(52.dp)
                         ) {
@@ -194,9 +203,7 @@ fun PreviewItineraryScreen(
                 .padding(innerPadding)
         ) {
             if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                ItinerarySkeleton()
                 return@Column
             }
 
@@ -339,5 +346,46 @@ fun PreviewItineraryScreen(
                 TextButton(onClick = { showTitleDialog = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+/** Kerangka itinerary: judul, kartu ringkasan, tab, lalu tiga baris jadwal. */
+@Composable
+private fun ItinerarySkeleton() {
+    SkeletonScreen {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SkeletonBlock(modifier = Modifier.size(width = 220.dp, height = 24.dp))
+            SkeletonBlock(modifier = Modifier.size(width = 180.dp, height = 14.dp))
+            SkeletonBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(72.dp),
+                shape = MaterialTheme.shapes.medium
+            )
+            SkeletonBlock(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                shape = MaterialTheme.shapes.small
+            )
+            repeat(3) {
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SkeletonBlock(modifier = Modifier.size(width = 40.dp, height = 14.dp))
+                    SkeletonBlock(modifier = Modifier.size(24.dp), shape = CircleShape)
+                    SkeletonBlock(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(84.dp),
+                        shape = MaterialTheme.shapes.medium
+                    )
+                }
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.example.fp_cabs.ui.profile
 
+import com.example.fp_cabs.ui.components.rememberCountUp
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -242,7 +243,7 @@ private fun StatTile(value: Int, label: String, modifier: Modifier = Modifier) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = value.toString(),
+                text = rememberCountUp(value.toString()),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )

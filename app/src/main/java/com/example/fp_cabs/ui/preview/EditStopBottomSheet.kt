@@ -1,5 +1,8 @@
 package com.example.fp_cabs.ui.preview
 
+import androidx.compose.material3.LinearProgressIndicator
+import com.example.fp_cabs.ui.components.SkeletonScreen
+import com.example.fp_cabs.ui.components.SkeletonBlock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +25,6 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -259,15 +261,37 @@ fun AddPlaceBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (isSearching) {
-                Row(
+            if (isSearching && results.isEmpty()) {
+                // Kerangka tiga hasil pencarian (nama + alamat) selagi menunggu jawaban.
+                SkeletonScreen {
+                    Column(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        repeat(3) { i ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SkeletonBlock(
+                                    modifier = Modifier
+                                        .fillMaxWidth(if (i == 1) 0.45f else 0.6f)
+                                        .height(16.dp)
+                                )
+                                SkeletonBlock(
+                                    modifier = Modifier
+                                        .fillMaxWidth(if (i == 2) 0.7f else 0.85f)
+                                        .height(12.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (isSearching) {
+                LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                }
+                        .padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
             }
 
             Column(
