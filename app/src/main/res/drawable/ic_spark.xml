@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: Components / spark (dipakai di label "Cabs" pada bubble AI). Diwarnai ulang lewat tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp"
+    android:height="14dp"
+    android:viewportWidth="14"
+    android:viewportHeight="14">
+    <path
+        android:fillColor="#4F46E5"
+        android:pathData="M6.41667 1.75L7.46667 4.49167L10.2083 5.54167L7.46667 6.59167L6.41667 9.33333L5.36667 6.59167L2.625 5.54167L5.36667 4.49167L6.41667 1.75Z" />
+    <path
+        android:fillColor="#4F46E5"
+        android:pathData="M11.0833 8.16667L11.55 9.45L12.8333 9.91667L11.55 10.3833L11.0833 11.6667L10.6167 10.3833L9.33333 9.91667L10.6167 9.45L11.0833 8.16667Z" />
+</vector>

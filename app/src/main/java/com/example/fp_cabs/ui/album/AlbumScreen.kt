@@ -22,13 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.fp_cabs.R
+import com.example.fp_cabs.ui.components.CabsPrimaryButton
 import com.example.fp_cabs.data.local.TripPhotoEntity
 import com.example.fp_cabs.model.AlbumUiState
 import com.example.fp_cabs.model.Itinerary
@@ -128,7 +129,7 @@ fun AlbumScreen(
             }
 
             item(key = "plans") {
-                SectionLabel(text = "Rencana", modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 8.dp))
+                SectionLabel(text = "Rencana", modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 10.dp))
                 PlanStrip(
                     plans = saved,
                     onOpen = { item ->
@@ -153,7 +154,7 @@ fun AlbumScreen(
                         text = "Foto dari perjalanan yang sudah selesai akan muncul di sini",
                         style = MaterialTheme.typography.bodyMedium,
                         color = LocalCabsColors.current.textMuted,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 32.dp)
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 32.dp)
                     )
                 }
             } else {
@@ -204,7 +205,7 @@ fun AlbumScreen(
 
 @Composable
 private fun AlbumHeader(summary: String?) {
-    Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp)) {
+    Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp)) {
         Text(
             text = "Album",
             style = MaterialTheme.typography.displayMedium,
@@ -214,7 +215,8 @@ private fun AlbumHeader(summary: String?) {
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodyMedium,
-                color = LocalCabsColors.current.textMuted
+                color = LocalCabsColors.current.textMuted,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
     }
@@ -224,8 +226,8 @@ private fun AlbumHeader(summary: String?) {
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier
     )
 }
@@ -258,7 +260,7 @@ private fun PlanStrip(
             color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 24.dp)
                 .height(72.dp)
         ) {
             Row(
@@ -283,7 +285,7 @@ private fun PlanStrip(
     }
 
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         items(plans.size, key = { plans[it].id }) { index ->
@@ -332,7 +334,7 @@ private fun PlanTile(
     val isInProgress = itinerary.status == ItineraryStatus.IN_PROGRESS
     val haptics = LocalHapticFeedback.current
     var menuExpanded by remember { mutableStateOf(false) }
-    val label = itinerary.city?.takeIf { it.isNotBlank() } ?: itinerary.title
+    val label = itinerary.title.ifBlank { itinerary.city.orEmpty() }
 
     Box(
         modifier = Modifier
@@ -357,28 +359,29 @@ private fun PlanTile(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
+                    .padding(6.dp)
             ) {
                 Text(
                     text = "Hari ${itinerary.currentDayNumber}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
         }
 
         Text(
             text = label,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         )
 
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
@@ -412,12 +415,12 @@ private fun TripMemorySection(
     onOpenRecap: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Column(modifier = Modifier.padding(top = 28.dp)) {
+    Column(modifier = Modifier.padding(top = 24.dp)) {
         TripMemoryHeader(itinerary = itinerary, onOpenRecap = onOpenRecap, onDelete = onDelete)
         Spacer(modifier = Modifier.height(12.dp))
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (photos.isEmpty()) {
                 // Tanpa foto di HP ini: tampilkan rutenya supaya kartu tidak kosong.
@@ -446,15 +449,23 @@ private fun TripMemorySection(
                         .height(MemoryCardHeight)
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (itinerary.photoCount > photos.size && photos.isNotEmpty()) {
@@ -488,7 +499,7 @@ private fun TripMemoryHeader(itinerary: Itinerary, onOpenRecap: () -> Unit, onDe
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClickLabel = "Buka recap", onClick = onOpenRecap)
-            .padding(start = 20.dp, end = 8.dp)
+            .padding(start = 24.dp, end = 10.dp)
     ) {
         Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp)) {
             Box(contentAlignment = Alignment.Center) {
@@ -572,9 +583,9 @@ private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
         ) {
             Text(
                 text = "Hari ${photo.dayNumber}",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = OnPhoto,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
         }
 
@@ -592,7 +603,7 @@ private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
         ) {
             Text(
                 text = photo.stopName,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 color = OnPhoto,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -600,7 +611,8 @@ private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
             Text(
                 text = timeStr,
                 style = MaterialTheme.typography.bodySmall,
-                color = OnPhoto.copy(alpha = 0.85f)
+                color = OnPhoto.copy(alpha = 0.85f),
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }
@@ -625,28 +637,32 @@ private fun EmptyAlbumState(onAction: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(horizontal = 40.dp)
+            .padding(bottom = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.PhotoLibrary,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PhotoLibrary,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(40.dp)
+            )
         }
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = "Belum ada perjalanan",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "Rencana yang kamu simpan dari Planner akan muncul di sini, lengkap dengan rutenya. Foto perjalanan menyusul setelah trip selesai.",
             style = MaterialTheme.typography.bodyMedium,
@@ -654,11 +670,11 @@ private fun EmptyAlbumState(onAction: () -> Unit) {
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(24.dp))
-        Button(onClick = onAction, shape = MaterialTheme.shapes.small) {
-            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Rencanakan perjalanan")
-        }
+        CabsPrimaryButton(
+            text = "Rencanakan perjalanan",
+            onClick = onAction,
+            modifier = Modifier.width(240.dp)
+        )
     }
 }
 
@@ -669,7 +685,7 @@ private fun AlbumErrorBanner(message: String, onDismiss: () -> Unit) {
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 16.dp)
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),

@@ -14,10 +14,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import com.example.fp_cabs.R
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,9 +138,9 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
     val isImeVisible = WindowInsets.isImeVisible
     val bottomNavItems = remember {
         listOf(
-            FloatingNavItem(Screen.Planner.route, "Planner", Icons.Rounded.AutoAwesome),
-            FloatingNavItem(Screen.Album.route, "Album", Icons.Rounded.PhotoLibrary),
-            FloatingNavItem(Screen.Profile.route, "Profil", Icons.Rounded.PersonOutline)
+            FloatingNavItem(Screen.Planner.route, "Planner", R.drawable.ic_spark),
+            FloatingNavItem(Screen.Album.route, "Album", R.drawable.ic_nav_album),
+            FloatingNavItem(Screen.Profile.route, "Profil", R.drawable.ic_nav_profile)
         )
     }
 

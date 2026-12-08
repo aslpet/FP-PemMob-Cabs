@@ -31,16 +31,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
@@ -51,16 +52,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -78,18 +74,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
-import com.example.fp_cabs.ui.components.CabsLogo
 import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
@@ -174,8 +172,8 @@ fun ChatPlannerScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val aiBubbleMaxWidth = maxWidth * 0.9f
-                val userBubbleMaxWidth = maxWidth * 0.8f
+                val aiBubbleMaxWidth = maxWidth * 0.85f
+                val userBubbleMaxWidth = maxWidth * 0.76f
                 val lastIndex = uiState.messages.lastIndex
                 // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan gelembung chat.
                 val isWelcomeOnly = uiState.messages.size == 1 &&
@@ -193,7 +191,7 @@ fun ChatPlannerScreen(
                 } else LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     itemsIndexed(uiState.messages, key = { _, msg -> msg.id }) { index, msg ->
@@ -322,54 +320,93 @@ private fun ChatTopBar(
         else -> "Siap merencanakan perjalananmu"
     }
 
-    TopAppBar(
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CabsLogo(size = 36.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Cabs Planner",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isBusy) cabsColors.aiAccent else cabsColors.textMuted,
-                        maxLines = 1
-                    )
-                }
-            }
-        },
-        actions = {
-            IconButton(onClick = onNewChatClick, enabled = !uiState.isFinalizing) {
-                Icon(
-                    imageVector = Icons.Rounded.AddComment,
-                    contentDescription = "Chat baru"
-                )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background
-        )
-    )
+    // Figma: planner header — ubin spark AI, judul + status, tombol "+" untuk chat baru.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(cabsColors.aiContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_spark),
+                contentDescription = null,
+                tint = cabsColors.aiAccent,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Cabs Planner",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isBusy) cabsColors.aiAccent else cabsColors.textMuted,
+                maxLines = 1
+            )
+        }
+        FilledIconButton(
+            onClick = onNewChatClick,
+            enabled = !uiState.isFinalizing,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = "Chat baru",
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
 }
+
+// Figma: bubble bersudut 18 dengan satu sudut 6 dp ke arah pengirim.
+private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 6.dp, bottomStart = 18.dp)
+private val AiBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp)
 
 @Composable
 private fun UserMessageBubble(text: String, maxWidth: Dp) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = UserBubbleShape,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.widthIn(max = maxWidth)
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
+    }
+}
+
+/** Label "✦ Cabs" di atas isi bubble AI. */
+@Composable
+private fun AiLabel() {
+    val aiAccent = LocalCabsColors.current.aiAccent
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_spark),
+            contentDescription = null,
+            tint = aiAccent,
+            modifier = Modifier.size(14.dp)
+        )
+        Text("Cabs", style = MaterialTheme.typography.labelMedium, color = aiAccent)
     }
 }
 
@@ -386,17 +423,19 @@ private fun AiMessageBubble(
     val hasOptions = showGpsOption || quickReplies.isNotEmpty()
 
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = AiBubbleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.widthIn(max = maxWidth)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            AiLabel()
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             if (hasOptions) {
@@ -471,8 +510,9 @@ private fun TypingIndicator() {
     val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant
+        shape = AiBubbleShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -505,46 +545,46 @@ private fun TypingIndicator() {
 private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
     val cabsColors = LocalCabsColors.current
 
+    // Figma: ready card — kartu warna AI (indigo), karena isinya hasil AI.
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 2.dp,
+        shape = MaterialTheme.shapes.large,
+        color = cabsColors.aiContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CabsLogo(size = 40.dp)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Rencanamu siap disusun",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "Cabs Planner",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cabsColors.textMuted
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_spark),
+                    contentDescription = null,
+                    tint = cabsColors.aiAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "Rencanamu siap disusun",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cabsColors.onAiContainer
+                )
             }
             Text(
                 text = "Cabs akan mengubah obrolan ini menjadi jadwal lengkap: urutan tempat, jam, dan rute di peta. Kamu masih bisa mengeditnya nanti.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = cabsColors.onAiContainer
             )
             Button(
                 onClick = onClick,
                 enabled = enabled,
-                shape = CircleShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = cabsColors.aiAccent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.heightIn(min = 40.dp)
             ) {
-                Text("Buat itinerary")
+                Text("Buat itinerary", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -617,35 +657,47 @@ private fun ChatInputBar(
     sendEnabled: Boolean,
     onSend: () -> Unit
 ) {
+    // Figma: input bar — pill surface 28 dp, teks mulai 18 dp, tombol kirim bulat 44 dp.
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 2.dp,
+        shadowElevation = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Row(
-            modifier = Modifier.padding(start = 4.dp, end = 6.dp),
-            verticalAlignment = Alignment.Bottom
+            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextField(
+            BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
-                placeholder = { Text("Ceritakan rencana perjalananmu…") },
-                textStyle = MaterialTheme.typography.bodyLarge,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
-                ),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp),
+                decorationBox = { inner ->
+                    Box(
+                        modifier = Modifier.heightIn(min = 44.dp).padding(vertical = 11.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                "Ceritakan rencana perjalananmu…",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = LocalCabsColors.current.textMuted,
+                                maxLines = 1
+                            )
+                        }
+                        inner()
+                    }
+                }
             )
             FilledIconButton(
                 onClick = onSend,
@@ -653,12 +705,10 @@ private fun ChatInputBar(
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier
-                    .padding(bottom = 6.dp)
-                    .size(44.dp)
+                modifier = Modifier.size(44.dp)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    painter = painterResource(R.drawable.ic_send),
                     contentDescription = "Kirim pesan",
                     modifier = Modifier.size(20.dp)
                 )

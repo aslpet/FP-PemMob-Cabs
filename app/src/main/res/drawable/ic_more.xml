@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: more. Diwarnai ulang lewat tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:fillColor="#18181B"
+        android:pathData="M10 5.66667C10.8284 5.66667 11.5 4.99509 11.5 4.16667C11.5 3.33824 10.8284 2.66667 10 2.66667C9.17157 2.66667 8.5 3.33824 8.5 4.16667C8.5 4.99509 9.17157 5.66667 10 5.66667Z" />
+    <path
+        android:fillColor="#18181B"
+        android:pathData="M10 11.5C10.8284 11.5 11.5 10.8284 11.5 10C11.5 9.17157 10.8284 8.5 10 8.5C9.17157 8.5 8.5 9.17157 8.5 10C8.5 10.8284 9.17157 11.5 10 11.5Z" />
+    <path
+        android:fillColor="#18181B"
+        android:pathData="M10 17.3333C10.8284 17.3333 11.5 16.6618 11.5 15.8333C11.5 15.0049 10.8284 14.3333 10 14.3333C9.17157 14.3333 8.5 15.0049 8.5 15.8333C8.5 16.6618 9.17157 17.3333 10 17.3333Z" />
+</vector>

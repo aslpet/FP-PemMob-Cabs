@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: bed (Active Trip · Day completed) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="30dp"
+    android:height="30dp"
+    android:viewportWidth="30"
+    android:viewportHeight="30">
+    <path
+        android:strokeColor="#115E59"
+        android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M3.75 22.5V17.5M3.75 17.5V8.75M3.75 17.5H13.75M13.75 17.5H26.25M13.75 17.5V11.25H22.5C23.4946 11.25 24.4484 11.6451 25.1517 12.3483C25.8549 13.0516 26.25 14.0054 26.25 15V17.5M26.25 17.5V22.5" />
+    <path
+        android:strokeColor="#115E59"
+        android:strokeWidth="2.5"
+        android:pathData="M11.25 13.75C11.25 15.1307 10.1307 16.25 8.75 16.25C7.36929 16.25 6.25 15.1307 6.25 13.75C6.25 12.3693 7.36929 11.25 8.75 11.25C10.1307 11.25 11.25 12.3693 11.25 13.75Z" />
+</vector>

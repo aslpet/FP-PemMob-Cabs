@@ -2,11 +2,16 @@ package com.example.fp_cabs.ui.trip
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,19 +21,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Navigation
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.WrongLocation
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,19 +37,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.domain.GeoGeometryUtils
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ItineraryStop
+import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.model.TripUiState
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
 
 /**
- * Panel utama Active Trip yang selalu terlihat: jarak & waktu tempuh dalam angka besar, panah arah
- * ke tujuan, satu tombol utama "Sudah sampai", dan aksi sekunder yang dibuat lebih kalem.
+ * Panel utama Active Trip (Figma: 04 · Active Trip, "guidance panel"): panah arah ke tujuan,
+ * nama tujuan, jarak & jadwal, bar kemajuan mendekati tujuan, lalu tiga aksi.
  */
 @Composable
 fun TripGuidancePanel(
@@ -60,11 +64,12 @@ fun TripGuidancePanel(
     onSkipStop: () -> Unit,
     onOpenDelayDialog: () -> Unit
 ) {
+    val cabsColors = LocalCabsColors.current
     val userLat = uiState.userLat
     val userLng = uiState.userLng
     val hasGps = userLat != null && userLng != null
     val hasTarget = activeStop.lat != 0.0 || activeStop.lng != 0.0
-    val schedule = "Jadwal ${activeStop.startTime}–${activeStop.endTime}"
+    val schedule = "jadwal ${activeStop.startTime.replace(':', '.')}"
 
     // Arah tujuan relatif terhadap arah HP: 0° = lurus di depan.
     val relativeBearing = if (hasGps && hasTarget) {
@@ -73,95 +78,161 @@ fun TripGuidancePanel(
         null
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                if (hasGps) {
-                    Text(
-                        text = Formatters.distance(uiState.distanceToActiveMeters),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "± ${Formatters.duration(uiState.etaMinutes)} lagi · $schedule",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Text(
-                        text = "Mencari sinyal GPS…",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = schedule,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
+    // Kemajuan mendekati tujuan: jarak terjauh yang pernah terbaca untuk tujuan ini dianggap 0%.
+    val distance = uiState.distanceToActiveMeters.toFloat()
+    var farthest by remember(activeStop.id) { mutableFloatStateOf(0f) }
+    if (hasGps && distance > farthest) farthest = distance
+    val approach by animateFloatAsState(
+        targetValue = if (hasGps && farthest > 0f) (1f - distance / farthest).coerceIn(0.04f, 1f) else 0.04f,
+        animationSpec = tween(400),
+        label = "approach_progress"
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             DirectionArrow(relativeDeg = relativeBearing)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Menuju", style = MaterialTheme.typography.labelMedium, color = cabsColors.textMuted)
+                Text(
+                    text = activeStop.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (hasGps) {
+                        "${Formatters.distance(uiState.distanceToActiveMeters)} · ±${Formatters.duration(uiState.etaMinutes)} · $schedule"
+                    } else {
+                        "Mencari sinyal GPS… · $schedule"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Button(
-            onClick = onManualArrived,
-            shape = MaterialTheme.shapes.medium,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(6.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
         ) {
-            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Sudah sampai", style = MaterialTheme.typography.labelLarge)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(approach)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+            )
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SecondaryAction(
-                text = "Lewati",
-                icon = { Icon(Icons.Rounded.SkipNext, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                onClick = onSkipStop,
-                modifier = Modifier.weight(1f)
-            )
-            SecondaryAction(
-                text = "Saya telat",
-                icon = { Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                onClick = onOpenDelayDialog,
-                modifier = Modifier.weight(1f)
-            )
+            PanelButton(text = "Lewati", primary = false, onClick = onSkipStop, modifier = Modifier.weight(1f))
+            PanelButton(text = "Saya telat", primary = false, onClick = onOpenDelayDialog, modifier = Modifier.weight(1f))
+            PanelButton(text = "Sudah sampai", primary = true, onClick = onManualArrived, modifier = Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun SecondaryAction(
-    text: String,
-    icon: @Composable () -> Unit,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    TextButton(
-        onClick = onClick,
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-        modifier = modifier
-    ) {
-        icon()
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.labelLarge)
+private fun PanelButton(text: String, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val padding = PaddingValues(horizontal = 6.dp, vertical = 12.dp)
+    if (primary) {
+        Button(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.small,
+            contentPadding = padding,
+            modifier = modifier
+        ) {
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            shape = MaterialTheme.shapes.small,
+            contentPadding = padding,
+            border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            modifier = modifier
+        ) {
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** Figma: "Jadwal hari ini" — baris jam + nama dengan lencana status (selesai/aktif/belum). */
+@Composable
+fun TodaySchedule(stops: List<ItineraryStop>, modifier: Modifier = Modifier) {
+    val cabsColors = LocalCabsColors.current
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Jadwal hari ini", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+        stops.forEach { stop ->
+            val done = stop.status == StopStatus.DONE || stop.status == StopStatus.SKIPPED
+            val active = stop.status == StopStatus.ACTIVE
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .background(
+                            when {
+                                done -> cabsColors.success
+                                active -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            CircleShape
+                        )
+                        .then(
+                            if (!done && !active) Modifier.border(1.dp, cabsColors.outlineStrong, CircleShape) else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        done -> Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = if (stop.status == StopStatus.SKIPPED) "Dilewati" else "Selesai",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        active -> Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(MaterialTheme.colorScheme.onPrimary, CircleShape)
+                        )
+                    }
+                }
+                Text(
+                    text = stop.startTime.replace(':', '.'),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cabsColors.textMuted
+                )
+                Text(
+                    text = stop.name,
+                    style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                    color = if (done) cabsColors.textMuted else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 
 /**
- * Panah yang menunjuk ke tujuan. [relativeDeg] = arah tujuan dikurangi arah HP; null kalau GPS
- * atau koordinat tujuan belum ada.
+ * Panah yang menunjuk ke tujuan, di lingkaran primary 56 dp. [relativeDeg] = arah tujuan dikurangi
+ * arah HP; null kalau GPS atau koordinat tujuan belum ada.
  */
 @Composable
 private fun DirectionArrow(relativeDeg: Float?) {
@@ -187,23 +258,24 @@ private fun DirectionArrow(relativeDeg: Float?) {
         "Tujuan di " + describeRelativeDirection(relativeDeg)
     }
 
-    Surface(
-        shape = CircleShape,
-        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+    Box(
         modifier = Modifier
-            .size(64.dp)
-            .semantics { contentDescription = description }
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Rounded.Navigation,
-                contentDescription = null,
-                tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else LocalCabsColors.current.textMuted,
-                modifier = Modifier
-                    .size(34.dp)
-                    .rotate(if (active) rotation else 0f)
+            .size(56.dp)
+            .background(
+                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                CircleShape
             )
-        }
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_nav_arrow),
+            contentDescription = null,
+            tint = if (active) MaterialTheme.colorScheme.onPrimary else LocalCabsColors.current.textMuted,
+            modifier = Modifier
+                .size(28.dp)
+                .rotate(if (active) rotation else 0f)
+        )
     }
 }
 

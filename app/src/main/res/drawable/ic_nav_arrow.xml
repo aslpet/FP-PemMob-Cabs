@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: panah arah pada kartu panduan. Diwarnai ulang lewat tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <path
+        android:fillColor="#115E59"
+        android:pathData="M13 3.25L20.5833 21.6667L13 17.3333L5.41667 21.6667L13 3.25Z" />
+</vector>

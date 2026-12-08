@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WrongLocation
 import androidx.compose.material3.Icon
@@ -17,14 +18,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.ui.components.DayFilterChips
 import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
+import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
 
 /**
@@ -62,20 +71,8 @@ fun MapPreviewTab(
         }
     }
 
-    val summaryDistKm = if (selectedMapDay == 0) {
-        itinerary.totalDistanceMeters / 1000.0
-    } else {
-        (itinerary.dayRoutes[selectedMapDay.toString()]?.distanceMeters ?: 0) / 1000.0
-    }
-    val summaryDurMin = if (selectedMapDay == 0) {
-        itinerary.totalDurationSeconds / 60
-    } else {
-        (itinerary.dayRoutes[selectedMapDay.toString()]?.durationSeconds ?: 0) / 60
-    }
-
     // Stop tanpa koordinat (0,0) tidak digambar di peta; kalau semuanya begitu, peta hanya menampilkan dunia.
     val hasMappableStops = stopsToDisplay.any { it.lat != 0.0 || it.lng != 0.0 }
-    val hasRoute = summaryDistKm > 0.0
 
     Box(modifier = Modifier.fillMaxSize()) {
         MapLibreMapView(
@@ -136,52 +133,75 @@ fun MapPreviewTab(
             }
         }
 
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = 4.dp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
+        // Figma: kartu satu destinasi di atas peta. Peta belum mendukung ketuk marker, jadi
+        // kartu ini yang dipakai untuk menelusuri destinasi satu per satu (ketuk = berikutnya).
+        if (stopsToDisplay.isNotEmpty()) {
+            var focusIndex by remember(selectedMapDay, stopsToDisplay.size) { mutableIntStateOf(0) }
+            val stop = stopsToDisplay[focusIndex.coerceIn(0, stopsToDisplay.lastIndex)]
+            val cabsColors = LocalCabsColors.current
+            val detail = listOfNotNull(
+                stop.startTime.replace(':', '.').takeIf { it.isNotBlank() },
+                stop.durationMinutes.takeIf { it > 0 }?.let { Formatters.duration(it) },
+                stop.travelDistanceFromPrevM.takeIf { it > 0 }
+                    ?.let { Formatters.distance(it.toDouble()) + " dari sebelumnya" }
+            ).joinToString(" · ")
+
+            Surface(
+                onClick = { focusIndex = (focusIndex + 1) % stopsToDisplay.size },
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shadowElevation = 4.dp,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
             ) {
-                SummaryMetric(
-                    label = "Destinasi",
-                    value = "${stopsToDisplay.size} tempat"
-                )
-                // Jangan tampilkan "0 km / 0 mnt" kalau rutenya memang belum dihitung.
-                SummaryMetric(
-                    label = "Jarak",
-                    value = if (hasRoute) Formatters.distance(summaryDistKm * 1000.0) else "–"
-                )
-                SummaryMetric(
-                    label = "Waktu tempuh",
-                    value = if (hasRoute) Formatters.duration(summaryDurMin) else "–"
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stop.order.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stop.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (detail.isNotEmpty()) {
+                            Text(
+                                text = detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (stopsToDisplay.size > 1) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = "Destinasi berikutnya",
+                            tint = cabsColors.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun SummaryMetric(label: String, value: String) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }

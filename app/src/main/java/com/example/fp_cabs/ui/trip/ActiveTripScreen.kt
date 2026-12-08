@@ -3,18 +3,18 @@ package com.example.fp_cabs.ui.trip
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.DrawableRes
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,11 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,11 +34,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,20 +50,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.ReplanSuggestion
 import com.example.fp_cabs.model.TripEvent
 import com.example.fp_cabs.model.TripUiState
-import com.example.fp_cabs.ui.components.CompactTimeline
 import com.example.fp_cabs.ui.components.LoadingOverlay
 import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
@@ -180,15 +175,24 @@ fun ActiveTripScreen(
     val density = LocalDensity.current
     var guidanceHeightPx by remember { mutableIntStateOf(0) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    // Handle sheet (±48dp) + panel panduan + area gesture bar.
-    val sheetPeekHeight = if (guidanceHeightPx == 0) 220.dp
-        else with(density) { guidanceHeightPx.toDp() } + 48.dp + navBarBottom
+    // Handle sheet (12 + 4 + 16 dp) + panel panduan (sudah termasuk jarak bawahnya) + area gesture bar.
+    val sheetPeekHeight = if (guidanceHeightPx == 0) 260.dp
+        else with(density) { guidanceHeightPx.toDp() } + 32.dp + navBarBottom
 
     BottomSheetScaffold(
         scaffoldState = scaffoldState,
         sheetPeekHeight = sheetPeekHeight,
         sheetShape = MaterialTheme.shapes.extraLarge.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
         sheetContainerColor = MaterialTheme.colorScheme.surface,
+        sheetShadowElevation = 12.dp,
+        sheetDragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 16.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .background(cabsColors.outlineStrong, CircleShape)
+            )
+        },
         sheetContent = {
             Column(
                 modifier = Modifier
@@ -197,7 +201,11 @@ fun ActiveTripScreen(
                     .padding(horizontal = 20.dp)
             ) {
                 // Bagian ini yang terlihat saat sheet tertutup; tingginya diukur untuk sheetPeekHeight.
-                Column(modifier = Modifier.onSizeChanged { guidanceHeightPx = it.height }) {
+                Column(
+                    modifier = Modifier
+                        .onSizeChanged { guidanceHeightPx = it.height }
+                        .padding(bottom = 24.dp)
+                ) {
                     if (activeStop != null) {
                         TripGuidancePanel(
                             uiState = uiState,
@@ -216,25 +224,14 @@ fun ActiveTripScreen(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Jadwal hari ini",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Column(
+                TodaySchedule(
+                    stops = uiState.activeDayStops,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 16.dp)
-                ) {
-                    CompactTimeline(stops = uiState.activeDayStops)
-                }
+                        .padding(bottom = 32.dp)
+                )
             }
         }
     ) {
@@ -271,67 +268,84 @@ fun ActiveTripScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Top Navigation Banner
+                // Kontrol atas (Figma: tutup · pil kemajuan · pusatkan GPS)
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = onNavigateBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                val stopIndex = uiState.activeDayStops.indexOfFirst { it.id == activeStop?.id }
-                                val progress = buildList {
-                                    if (itinerary.totalDays > 1) add("Hari ${itinerary.currentDayNumber}")
-                                    if (stopIndex >= 0) add("Tujuan ${stopIndex + 1} dari ${uiState.activeDayStops.size}")
-                                }.joinToString(" · ").ifEmpty { "Perjalanan aktif" }
-                                Text(
-                                    text = progress,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = activeStop?.name ?: itinerary.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Box {
-                                IconButton(onClick = { menuExpanded = true }) {
-                                    Icon(Icons.Rounded.MoreVert, contentDescription = "Menu perjalanan")
-                                }
-                                DropdownMenu(
-                                    expanded = menuExpanded,
-                                    onDismissRequest = { menuExpanded = false }
+                        MapCircleButton(
+                            iconRes = R.drawable.ic_close,
+                            contentDescription = "Tutup panduan",
+                            onClick = onNavigateBack
+                        )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            val stopIndex = uiState.activeDayStops.indexOfFirst { it.id == activeStop?.id }
+                            val progress = buildList {
+                                add("Hari ${itinerary.currentDayNumber}")
+                                if (stopIndex >= 0) add("${stopIndex + 1} dari ${uiState.activeDayStops.size} tempat")
+                            }.joinToString(" · ")
+                            Surface(
+                                onClick = { menuExpanded = true },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 4.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Akhiri perjalanan", color = MaterialTheme.colorScheme.error) },
-                                        onClick = {
-                                            menuExpanded = false
-                                            showEarlyFinishConfirm = true
-                                        }
+                                    Text(
+                                        text = progress,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_more),
+                                        contentDescription = "Menu perjalanan",
+                                        tint = cabsColors.textMuted,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Akhiri perjalanan", color = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showEarlyFinishConfirm = true
+                                    }
+                                )
+                            }
                         }
+                        MapCircleButton(
+                            iconRes = R.drawable.ic_gps,
+                            contentDescription = if (compassRotateMap) "Matikan mode kompas" else "Pusatkan peta",
+                            tint = if (compassRotateMap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            onClick = {
+                                if (!followUser) {
+                                    followUser = true
+                                    recenterTrigger++
+                                } else {
+                                    compassRotateMap = !compassRotateMap
+                                }
+                            }
+                        )
                     }
 
                     if (uiState.isRerouting) {
@@ -384,7 +398,7 @@ fun ActiveTripScreen(
                     }
                 }
 
-                // Floating Right Controls (CameraX & Compass/Recenter)
+                // Tombol kamera mengambang di atas sheet
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -410,24 +424,6 @@ fun ActiveTripScreen(
                         Icon(Icons.Rounded.CameraAlt, contentDescription = "Buka kamera")
                     }
 
-                    SmallFloatingActionButton(
-                        onClick = {
-                            if (!followUser) {
-                                followUser = true
-                                recenterTrigger++
-                            } else {
-                                compassRotateMap = !compassRotateMap
-                            }
-                        },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = if (compassRotateMap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    ) {
-                        Icon(
-                            imageVector = if (compassRotateMap) Icons.Rounded.Explore else Icons.Rounded.MyLocation,
-                            contentDescription = "Pusatkan peta / kompas"
-                        )
-                    }
                 }
             }
 
@@ -466,6 +462,7 @@ fun ActiveTripScreen(
         val delay = delayDialogMinutes!!
         DelayAdjustmentDialog(
             delayMinutes = delay,
+            stopName = activeStop?.name,
             onShiftSchedule = {
                 delayDialogMinutes = null
                 onShiftSchedule(delay)
@@ -497,6 +494,7 @@ fun ActiveTripScreen(
     if (completedDayNumber != null) {
         DayCompletedDialog(
             completedDayNumber = completedDayNumber!!,
+            itinerary = itinerary,
             onRestAndSave = {
                 completedDayNumber = null
                 onRestAndSave()
@@ -537,5 +535,31 @@ fun ActiveTripScreen(
                 TextButton(onClick = { showEarlyFinishConfirm = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+/** Tombol bulat 44 dp di atas peta (Figma: elevasi L1). */
+@Composable
+private fun MapCircleButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+        modifier = Modifier.size(44.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }

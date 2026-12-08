@@ -1,11 +1,19 @@
 package com.example.fp_cabs.ui.album
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.fp_cabs.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,11 +22,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +53,7 @@ import java.util.Locale
 @Composable
 fun PhotoViewerDialog(
     photos: List<TripPhotoEntity>,
+    tripTitle: String?,
     initialIndex: Int,
     onDeletePhoto: (TripPhotoEntity) -> Unit,
     onDismiss: () -> Unit
@@ -99,51 +106,71 @@ fun PhotoViewerDialog(
 
             val currentPhoto = photos.getOrNull(pagerState.currentPage)
 
-            Row(
+            // Figma: Photo viewer — tombol bulat 44 dp, penghitung di tengah, keterangan di bawah.
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Tutup", tint = Color.White)
-                }
+                ViewerButton(
+                    iconRes = R.drawable.ic_close,
+                    contentDescription = "Tutup",
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
                 Text(
                     text = "${pagerState.currentPage + 1} / ${photos.size}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Color.White
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.Center)
                 )
-                IconButton(
-                    onClick = { showDeleteConfirm = true },
-                    enabled = currentPhoto != null
-                ) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Hapus foto", tint = Color.White)
+                if (currentPhoto != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .clickable(onClickLabel = "Hapus foto") { showDeleteConfirm = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Hapus foto",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
             if (currentPhoto != null) {
-                val timeStr = SimpleDateFormat("dd MMM yyyy · HH:mm", Locale.getDefault())
-                    .format(Date(currentPhoto.takenAt))
+                val timeStr = remember(currentPhoto.takenAt) {
+                    SimpleDateFormat("EEE, HH.mm", Locale.forLanguageTag("id")).format(Date(currentPhoto.takenAt))
+                }
                 Column(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Hari ${currentPhoto.dayNumber} · ${currentPhoto.stopName}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White
+                        text = currentPhoto.stopName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = timeStr,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(alpha = 0.78f)
+                        text = listOfNotNull(timeStr, "Hari ${currentPhoto.dayNumber}", tripTitle?.takeIf { it.isNotBlank() })
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.8f)
                     )
                 }
             }
@@ -175,5 +202,29 @@ fun PhotoViewerDialog(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun ViewerButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(onClickLabel = contentDescription, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

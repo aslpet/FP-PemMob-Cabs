@@ -19,20 +19,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +42,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStop
+import com.example.fp_cabs.ui.components.CabsBottomSheet
+import com.example.fp_cabs.ui.components.CabsTextField
+import com.example.fp_cabs.ui.theme.LocalCabsColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,128 +63,113 @@ fun EditStopBottomSheet(
     var costStr by remember(stop.id) { mutableStateOf(stop.estimatedCost.toString()) }
     var notes by remember(stop.id) { mutableStateOf(stop.notes) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val cabsColors = LocalCabsColors.current
+    // Figma: 03 · Itinerary · Edit stop.
+    CabsBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Ubah: ${stop.name}",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
+            Row(verticalAlignment = Alignment.Top) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stop.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (stop.address.isNotBlank()) {
+                        Text(
+                            text = stop.address,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                // Tidak ada di frame Figma; tetap disediakan supaya urutan destinasi bisa diubah.
+                IconButton(
                     onClick = {
                         onMoveUp()
                         onDismiss()
                     },
-                    enabled = canMoveUp,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f)
+                    enabled = canMoveUp
                 ) {
-                    Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Naik")
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Pindah ke atas", modifier = Modifier.size(20.dp))
                 }
-                OutlinedButton(
+                IconButton(
                     onClick = {
                         onMoveDown()
                         onDismiss()
                     },
-                    enabled = canMoveDown,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f)
+                    enabled = canMoveDown
                 ) {
-                    Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Turun")
+                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Pindah ke bawah", modifier = Modifier.size(20.dp))
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CabsTextField(
+                    value = startTime,
+                    onValueChange = { startTime = it },
+                    label = "Mulai (HH:mm)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+                CabsTextField(
+                    value = durationStr,
+                    onValueChange = { durationStr = it.filter { ch -> ch.isDigit() } },
+                    label = "Durasi (mnt)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            CabsTextField(
+                value = costStr,
+                onValueChange = { costStr = it.filter { ch -> ch.isDigit() } },
+                label = "Estimasi Biaya (Rp)",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            CabsTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = "Catatan (Notes)",
+                placeholder = "Kosongkan jika tidak perlu catatan",
+                supportingText = "Catatan ini muncul saat kamu tiba di tempat ini. Kalau dikosongkan, akan muncul tombol 'Cari tempat ini'.",
+                singleLine = false,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedButton(
                     onClick = {
                         onDelete()
                         onDismiss()
                     },
                     shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, cabsColors.outlineStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = "Hapus",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = startTime,
-                    onValueChange = { startTime = it },
-                    label = { Text("Mulai (HH:mm)") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = durationStr,
-                    onValueChange = { durationStr = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Durasi (mnt)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = costStr,
-                onValueChange = { costStr = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Estimasi Biaya (Rp)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("Catatan (Notes)") },
-                placeholder = { Text("Kosongkan jika tidak perlu catatan") },
-                minLines = 3,
-                maxLines = 5,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text(
-                text = "Catatan ini muncul saat kamu tiba di tempat ini. Kalau dikosongkan, akan muncul tombol 'Cari tempat ini'.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Batal")
+                    Text("Hapus", style = MaterialTheme.typography.labelLarge)
                 }
                 Button(
                     onClick = {
@@ -193,9 +179,11 @@ fun EditStopBottomSheet(
                         onDismiss()
                     },
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
                 ) {
-                    Text("Simpan")
+                    Text("Simpan", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -216,17 +204,18 @@ fun AddPlaceBottomSheet(
     var query by remember { mutableStateOf("") }
     var targetDay by remember { mutableStateOf(initialDay.coerceIn(1, totalDays.coerceAtLeast(1))) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    CabsBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Tambah Destinasi Baru",
-                style = MaterialTheme.typography.titleLarge
+                text = "Tambah destinasi",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             if (totalDays > 1) {
@@ -249,16 +238,24 @@ fun AddPlaceBottomSheet(
                 }
             }
 
-            OutlinedTextField(
+            CabsTextField(
                 value = query,
                 onValueChange = {
                     query = it
                     onQueryChange(it)
                 },
-                label = { Text("Cari nama tempat atau alamat") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.small,
+                label = "Cari tempat",
+                placeholder = "Nama tempat atau alamat",
+                trailing = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = LocalCabsColors.current.textMuted,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .size(20.dp)
+                    )
+                },
                 modifier = Modifier.fillMaxWidth()
             )
 

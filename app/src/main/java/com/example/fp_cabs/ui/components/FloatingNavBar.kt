@@ -29,18 +29,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 data class FloatingNavItem(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    @DrawableRes val iconRes: Int
 )
 
 /**
- * Bottom navigation berbentuk pill yang melayang di atas konten.
+ * Bottom navigation berbentuk pill yang melayang di atas konten (Figma: Components / Nav bar).
  * Item aktif melebar dan menampilkan label; item lain hanya ikon
  * (label tetap dibacakan TalkBack lewat contentDescription).
  */
@@ -66,7 +67,7 @@ fun FloatingNavBar(
         ) {
             Row(
                 modifier = Modifier
-                    .padding(6.dp)
+                    .padding(8.dp)
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -109,20 +110,20 @@ private fun FloatingNavButton(
             .selectable(selected = selected, onClick = onClick, role = Role.Tab)
             .animateContentSize()
             .heightIn(min = 48.dp)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = if (selected) 20.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = item.icon,
+            painter = painterResource(item.iconRes),
             contentDescription = if (selected) null else item.label,
             tint = contentColor,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
         if (selected) {
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = item.label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = contentColor,
                 maxLines = 1
             )

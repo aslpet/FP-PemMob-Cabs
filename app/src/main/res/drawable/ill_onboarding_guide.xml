@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: ilustrasi onboarding "streets & route" (310x180). Latar peta di-set di Compose. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="310dp"
+    android:height="180dp"
+    android:viewportWidth="310"
+    android:viewportHeight="180">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="10" android:pathData="M0 54L310 39.6M0 133.2L310 147.6M74.4 0L93 180M223.2 0L192.2 180" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:pathData="M0 93.6L310 82.8M148.8 0L139.5 180" />
+    <path android:fillColor="#CFE6D8" android:pathData="M161.4 104.4H111.4C108.086 104.4 105.4 107.086 105.4 110.4V120C105.4 123.314 108.086 126 111.4 126H161.4C164.714 126 167.4 123.314 167.4 120V110.4C167.4 107.086 164.714 104.4 161.4 104.4Z" />
+    <path android:fillColor="#CFE6D8" android:pathData="M273 54H241.6C238.286 54 235.6 56.6863 235.6 60V69.6C235.6 72.9137 238.286 75.6 241.6 75.6H273C276.314 75.6 279 72.9137 279 69.6V60C279 56.6863 276.314 54 273 54Z" />
+    <path android:strokeColor="#0D9488" android:strokeWidth="5" android:strokeLineCap="round" android:pathData="M37.2 151.2C86.8 108 105.4 64.8 155 72C204.6 79.2 229.4 39.6 266.6 32.4" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#0D9488" android:strokeWidth="3.5" android:pathData="M37.2 161.2C42.7228 161.2 47.2 156.723 47.2 151.2C47.2 145.677 42.7228 141.2 37.2 141.2C31.6772 141.2 27.2 145.677 27.2 151.2C27.2 156.723 31.6772 161.2 37.2 161.2Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#0D9488" android:strokeWidth="3.5" android:pathData="M155 82C160.523 82 165 77.5228 165 72C165 66.4772 160.523 62 155 62C149.477 62 145 66.4772 145 72C145 77.5228 149.477 82 155 82Z" />
+    <path android:fillColor="#FFFFFF" android:strokeColor="#0D9488" android:strokeWidth="3.5" android:pathData="M266.6 42.4C272.123 42.4 276.6 37.9228 276.6 32.4C276.6 26.8772 272.123 22.4 266.6 22.4C261.077 22.4 256.6 26.8772 256.6 32.4C256.6 37.9228 261.077 42.4 266.6 42.4Z" />
+</vector>

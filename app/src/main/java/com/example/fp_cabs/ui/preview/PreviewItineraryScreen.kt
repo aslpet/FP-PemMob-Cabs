@@ -1,6 +1,7 @@
 package com.example.fp_cabs.ui.preview
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,16 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,14 +30,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +42,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStatus
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.PreviewUiState
 import com.example.fp_cabs.ui.components.StartTripConfirmDialog
+import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,30 +82,46 @@ fun PreviewItineraryScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = itinerary?.title ?: "Itinerary",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            // Figma: top bar — tombol kembali, judul pindah ke ringkasan, menu "lainnya" di kanan.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onNavigateBack, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_back),
+                        contentDescription = "Kembali",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(22.dp)
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
-                    }
-                },
-                actions = {
-                    if (uiState.isEditable && itinerary != null) {
-                        IconButton(onClick = { showTitleDialog = true }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Ubah judul")
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (uiState.isEditable && itinerary != null) {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more),
+                                contentDescription = "Lainnya",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Ubah judul") },
+                                onClick = {
+                                    menuOpen = false
+                                    showTitleDialog = true
+                                }
+                            )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
+                }
+            }
         },
         bottomBar = {
             if (itinerary != null) {
@@ -120,19 +135,23 @@ fun PreviewItineraryScreen(
                             .fillMaxWidth()
                             // Tanpa ini tombol tertimpa garis navigasi gesture Android (edge-to-edge).
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // Figma menaruh "Tambah destinasi" di sini; "Simpan" dipertahankan karena
+                        // itulah satu-satunya cara menyimpan itinerary tanpa langsung memulainya.
                         if (uiState.isEditable) {
                             OutlinedButton(
                                 onClick = onSaveClick,
                                 enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
                                 shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .height(52.dp)
                             ) {
-                                Text("Simpan")
+                                Text("Simpan", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                         Button(
@@ -144,8 +163,8 @@ fun PreviewItineraryScreen(
                             enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
-                                .weight(1.3f)
-                                .height(48.dp)
+                                .weight(1f)
+                                .height(52.dp)
                         ) {
                             if (uiState.isSaving) {
                                 CircularProgressIndicator(
@@ -158,7 +177,8 @@ fun PreviewItineraryScreen(
                                     if (itinerary.status == ItineraryStatus.IN_PROGRESS)
                                         "Lanjutkan perjalanan"
                                     else
-                                        "Mulai perjalanan"
+                                        "Mulai perjalanan",
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             }
                         }
@@ -170,6 +190,7 @@ fun PreviewItineraryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
             if (uiState.isLoading) {
@@ -189,18 +210,11 @@ fun PreviewItineraryScreen(
                 return@Column
             }
 
-            PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
-                Tab(
-                    selected = pagerState.currentPage == 0,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
-                    text = { Text("Jadwal") }
-                )
-                Tab(
-                    selected = pagerState.currentPage == 1,
-                    onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text = { Text("Peta") }
-                )
-            }
+            TripSummaryHeader(
+                itinerary = itinerary,
+                selectedTab = pagerState.currentPage,
+                onSelectTab = { scope.launch { pagerState.animateScrollToPage(it) } }
+            )
 
             if (uiState.isRecalculatingRoute) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

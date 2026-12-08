@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma: wallet. Diwarnai ulang lewat tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:strokeColor="#71717A"
+        android:strokeWidth="1.33333"
+        android:pathData="M4 4H12C13.1046 4 14 4.89543 14 6V10.6667C14 11.7712 13.1046 12.6667 12 12.6667H4C2.89543 12.6667 2 11.7712 2 10.6667V6C2 4.89543 2.89543 4 4 4Z" />
+    <path
+        android:strokeColor="#71717A"
+        android:strokeWidth="1.33333"
+        android:strokeLineCap="round"
+        android:pathData="M10.6667 8.33333H12" />
+</vector>

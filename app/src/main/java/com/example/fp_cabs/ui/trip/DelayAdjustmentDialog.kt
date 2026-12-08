@@ -1,21 +1,16 @@
 package com.example.fp_cabs.ui.trip
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -25,16 +20,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ReplanSuggestion
+import com.example.fp_cabs.ui.components.CabsDialog
+import com.example.fp_cabs.ui.components.CabsOutlinedButton
+import com.example.fp_cabs.ui.components.CabsPrimaryButton
+import com.example.fp_cabs.ui.components.DialogIconBadge
 import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 
+/** Figma: Active Trip · Delay — tiga pilihan saat terlambat dari jadwal. */
 @Composable
 fun DelayAdjustmentDialog(
     delayMinutes: Int,
+    stopName: String?,
     onShiftSchedule: () -> Unit,
     onRequestAiReplan: () -> Unit,
     onSkipStop: () -> Unit,
@@ -42,92 +43,74 @@ fun DelayAdjustmentDialog(
 ) {
     val cabsColors = LocalCabsColors.current
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
+    CabsDialog(onDismissRequest = onDismiss, spacing = 12.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Sesuaikan Jadwal",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = buildString {
+                    append("Kamu terlambat $delayMinutes menit dari jadwal")
+                    if (!stopName.isNullOrBlank()) append(" di $stopName")
+                    append('.')
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        OptionCard(
+            iconRes = R.drawable.ic_route,
+            title = "Geser Jadwal & Re-route",
+            subtitle = "Tetap menuju tempat ini, geser jam sisa destinasi hari ini.",
+            onClick = onShiftSchedule
+        )
+        OptionCard(
+            iconRes = R.drawable.ic_skip,
+            title = "Lewati Tempat Ini (Skip)",
+            subtitle = "Tandai terlewat dan langsung arahkan ke tujuan berikutnya.",
+            onClick = onSkipStop
+        )
+        OptionCard(
+            iconRes = R.drawable.ic_spark,
+            title = "Minta AI Sesuaikan (Gemini Re-plan)",
+            subtitle = "AI menyarankan penyesuaian durasi, urutan, atau alternatif terdekat.",
+            containerColor = cabsColors.aiContainer,
+            contentColor = cabsColors.onAiContainer,
+            iconContainerColor = MaterialTheme.colorScheme.surface,
+            iconTint = cabsColors.aiAccent,
+            border = null,
+            onClick = onRequestAiReplan
+        )
+
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 4.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = cabsColors.warningContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = cabsColors.warning,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Terlambat ~$delayMinutes menit dari jadwal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cabsColors.warning
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Sesuaikan Jadwal",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                OptionCard(
-                    icon = Icons.Rounded.Schedule,
-                    title = "Geser Jadwal & Re-route",
-                    subtitle = "Tetap menuju tempat ini, geser jam sisa destinasi hari ini.",
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    borderColor = MaterialTheme.colorScheme.outline,
-                    onClick = onShiftSchedule
-                )
-
-                OptionCard(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = "Minta AI Sesuaikan (Gemini Re-plan)",
-                    subtitle = "AI menyarankan penyesuaian durasi, urutan, atau alternatif terdekat.",
-                    accentColor = cabsColors.aiAccent,
-                    borderColor = cabsColors.aiAccent.copy(alpha = 0.5f),
-                    onClick = onRequestAiReplan
-                )
-
-                OptionCard(
-                    icon = Icons.Rounded.SkipNext,
-                    title = "Lewati Tempat Ini (Skip)",
-                    subtitle = "Tandai terlewat dan langsung arahkan ke tujuan berikutnya.",
-                    accentColor = cabsColors.warning,
-                    borderColor = MaterialTheme.colorScheme.outline,
-                    onClick = onSkipStop
-                )
-
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text("Tutup")
-                }
-            }
+            Text(
+                text = "Kembali",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
 private fun OptionCard(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     title: String,
     subtitle: String,
-    accentColor: Color,
-    borderColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconContainerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
+    border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 ) {
     val haptics = rememberCabsHaptics()
     Surface(
@@ -135,71 +118,99 @@ private fun OptionCard(
             haptics.tick()
             onClick()
         },
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, borderColor),
+        shape = MaterialTheme.shapes.medium,
+        color = containerColor,
+        border = border,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(iconContainerColor, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = contentColor
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (border == null) contentColor else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
     }
 }
 
+/** Saran jadwal baru dari AI; gaya mengikuti dialog Active Trip lain (tidak ada frame Figma khusus). */
 @Composable
 fun AiReplanPreviewDialog(
     suggestion: ReplanSuggestion,
     onApply: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Saran Penyesuaian AI") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = suggestion.reasonSummary,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                suggestion.adjustedStops.forEach { stop ->
+    val cabsColors = LocalCabsColors.current
+    CabsDialog(onDismissRequest = onDismiss) {
+        DialogIconBadge(
+            iconRes = R.drawable.ic_spark,
+            containerColor = cabsColors.aiContainer,
+            iconTint = cabsColors.aiAccent,
+            iconSize = 28.dp
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "Saran Penyesuaian AI",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = suggestion.reasonSummary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            suggestion.adjustedStops.forEach { stop ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "• ${stop.startTime}–${stop.endTime}: ${stop.name}",
+                        text = "${stop.startTime.replace(':', '.')}–${stop.endTime.replace(':', '.')}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = cabsColors.textMuted
+                    )
+                    Text(
+                        text = stop.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onApply) {
-                Text("Terapkan")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Batal")
-            }
         }
-    )
+        Column(
+            modifier = Modifier.padding(top = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CabsPrimaryButton(text = "Terapkan", onClick = onApply)
+            CabsOutlinedButton(text = "Batal", onClick = onDismiss)
+        }
+    }
 }

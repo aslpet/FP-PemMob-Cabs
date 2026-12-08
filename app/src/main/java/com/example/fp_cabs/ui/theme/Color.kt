@@ -54,6 +54,13 @@ val DarkWarningContainer = Color(0xFF451A03)
 val DarkError = Color(0xFFF87171)
 val DarkErrorContainer = Color(0xFF450A0A)
 
+// Scrim di belakang dialog & overlay (Figma Foundations: hitam 45%). Sama di kedua tema.
+val Scrim = Color(0x73000000)
+
+// Latar peta pada ilustrasi statis (onboarding). Sama di tema terang & gelap karena
+// jalan & rute di vector-nya berwarna tetap (putih/teal), mengikuti Figma.
+val MapIllustrationBackground = Color(0xFFE6EEEA)
+
 // Multi-day Map Route Colors (DESIGN.md 2.2)
 val MultiDayRouteColors = listOf(
     Color(0xFF0D9488), // Day 1: Ocean Teal
