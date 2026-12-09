@@ -49,6 +49,28 @@ Dipakai oleh kedua orang, jadi dikerjakan dan di-push duluan.
   - tetap bisa diaktifkan dengan TalkBack (aksi aksesibilitas, tanpa harus menggeser).
 - [ ] **Ilustrasi kategori** (`ui/components/CategoryIcon.kt`): ikon berlatar warna kategori, dipakai Rencana, Active Trip, dan Album.
 
+#### Cara pakai Fondasi (untuk Rafi)
+
+```kotlin
+// Geser untuk konfirmasi. TalkBack bisa mengaktifkannya dengan ketuk dua kali.
+SwipeToConfirm(
+    text = "Geser untuk mulai perjalanan",
+    onConfirm = { /* aksi */ },
+    resetKey = errorCount            // ubah nilainya untuk mengembalikan jempol (mis. kalau aksi gagal)
+)
+
+// Ilustrasi kategori untuk satu destinasi (ikon berlatar warna kategori).
+CategoryIcon(stop = stop, size = 40.dp)
+CategoryChip(category = rememberPlaceCategory(stop), placeName = stop.name)   // pil "Kuliner"
+
+// Warna per hari (badge, garis timeline). Sudah menyesuaikan tema terang/gelap.
+val hue = dayHue(stop.dayNumber)   // hue.accent untuk teks/ikon, hue.container untuk latar
+```
+
+Pratinjau semuanya: `adb shell am start -n com.example.fp_cabs/.debug.DesignPreviewActivity --es screen foundation`.
+Kategori dikelompokkan oleh `domain/PlaceCategory.java`; prompt Gemini kini meminta salah satu
+dari 9 kategori tetap, dan itinerary lama tetap dikenali lewat kata kunci.
+
 ### 1. Active Trip — Wajib
 File: `ui/trip/*`, `ui/components/MapLibreMapView.kt`, `viewmodel/ActiveTripViewModel.java`,
 `domain/TripNavigationEngine.java`, `model/Itinerary.java`, `firestore.rules`.

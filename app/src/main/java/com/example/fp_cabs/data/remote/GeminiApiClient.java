@@ -4,6 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.fp_cabs.data.repository.AuthRepository;
+import com.example.fp_cabs.domain.PlaceCategory;
 import com.example.fp_cabs.model.AiChatResponse;
 import com.example.fp_cabs.model.ChatMessage;
 import com.example.fp_cabs.model.Itinerary;
@@ -157,6 +158,7 @@ public final class GeminiApiClient {
                 "Aturan wajib:\n" +
                 "- transportMode harus salah satu dari: drive, motorcycle, walk, bicycle, transit.\n" +
                 "- Setiap stop punya searchQuery yang sangat spesifik beserta nama kota untuk TomTom Geocoding.\n" +
+                "- category wajib salah satu dari: " + PlaceCategory.promptList() + ".\n" +
                 "- startTime & endTime berformat HH:mm, kronologis per dayNumber (1..totalDays).\n" +
                 "- notes boleh diisi tips penting yang ringkas, atau string kosong \"\" jika tidak ada catatan khusus.\n" +
                 "Kembalikan JSON dengan skema:\n" +
@@ -203,6 +205,7 @@ public final class GeminiApiClient {
                 .append("Sisa destinasi hari ini:\n")
                 .append(gson.toJson(remainingStops)).append("\n\n")
                 .append("Sesuaikan sisa jadwal agar realistis mulai dari jam saat ini (boleh memangkas durasi, menukar urutan, atau mengganti destinasi jika terlalu jauh).\n")
+                .append("category wajib salah satu dari: ").append(PlaceCategory.promptList()).append(".\n")
                 .append("Kembalikan JSON murni:\n")
                 .append("{\"reasonSummary\":\"Ringkasan singkat penyesuaian untuk disetujui pengguna\"," +
                         "\"stops\":[{\"name\":\"...\",\"searchQuery\":\"...\",\"category\":\"...\"," +
