@@ -28,16 +28,25 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 /**
- * Foto tempat untuk kartu jadwal dan detail destinasi, diambil dari Wikipedia (tanpa API key,
- * jadi tidak lewat proxy). Hanya tempat yang punya artikel (pasar besar, monumen, taman, mal)
- * yang dapat foto; tempat lain tetap tanpa foto.
+ * Foto tempat untuk kartu jadwal dan detail destinasi. Semua sumbernya gratis tanpa API key, jadi
+ * tidak lewat proxy. Urutan pencarian:
+ * <ol>
+ *   <li>Artikel Wikipedia (id, lalu en) tentang tempat itu.</li>
+ *   <li>File Wikimedia Commons yang namanya persis nama tempat.</li>
+ *   <li>Openverse (gabungan foto berlisensi Creative Commons dari Flickr dan situs lain) dengan
+ *       nama tempat.</li>
+ *   <li>Kalau tempat makan dan fotonya tetap tidak ada: foto <em>ilustrasi hidangannya</em> dari
+ *       Openverse (mis. foto lontong balap untuk "Lontong balap Pak Gendut"), ditandai di kredit.</li>
+ * </ol>
  *
- * Hasil disimpan di SharedPreferences, termasuk "tidak ada foto", supaya Wikipedia tidak ditanya
- * ulang setiap kali layar dibuka. Gambarnya sendiri di-cache oleh Coil.
+ * Hasil disimpan di SharedPreferences, termasuk "tidak ada foto", supaya sumber-sumber itu tidak
+ * ditanya ulang setiap kali layar dibuka. Gambarnya sendiri di-cache oleh Coil.
  */
 public final class PlacePhotoRepository {
     private static final String TAG = "PlacePhotoRepository";
-    private static final String PREFS = "place_photos";
+    /** v2: hasil "tidak ada foto" dari versi yang hanya memakai Wikipedia tidak dipakai lagi. */
+    private static final String PREFS = "place_photos_v2";
+    private static final String CREDIT_SUFFIX = "|credit";
     private static final String NONE = "-";
     /** Wikimedia meminta User-Agent yang menjelaskan aplikasinya. */
     public static final String USER_AGENT = "CabsTravelPlanner/1.0 (Android; student project)";
@@ -84,6 +93,16 @@ public final class PlacePhotoRepository {
         return NONE.equals(cached) ? "" : cached;
     }
 
+    /**
+     * Kredit foto yang sudah ditemukan ("Foto: Nama · CC BY 2.0 · Flickr"), atau null kalau tidak
+     * perlu/tidak ada. Foto ilustrasi hidangan diawali "Ilustrasi".
+     */
+    @Nullable
+    public String peekCredit(@NonNull String name, double lat, double lng) {
+        String credit = prefs.getString(keyFor(name, lat, lng) + CREDIT_SUFFIX, null);
+        return credit == null || credit.isEmpty() ? null : credit;
+    }
+
     /** Cari foto di background; [callback] dipanggil di main thread. */
     public void find(@NonNull String name, double lat, double lng, @NonNull Callback callback) {
         String known = peek(name, lat, lng);
@@ -103,6 +122,7 @@ public final class PlacePhotoRepository {
 
         executors.io().execute(() -> {
             String url = null;
+            String credit = null;
             boolean reachable = true;
             try {
                 for (String wiki : WIKIS) {
@@ -110,6 +130,19 @@ public final class PlacePhotoRepository {
                     if (url != null) break;
                 }
                 if (url == null) url = lookupCommons(name);
+                if (url != null) {
+                    credit = "Foto: Wikimedia";
+                } else {
+                    String[] found = lookupOpenverse(name, name, null);
+                    if (found == null) {
+                        String dish = PlacePhotoMatcher.dishOf(name);
+                        if (dish != null) found = lookupOpenverse(dish, name, dish);
+                    }
+                    if (found != null) {
+                        url = found[0];
+                        credit = found[1];
+                    }
+                }
             } catch (Exception e) {
                 // Jaringan bermasalah: jangan simpan "tidak ada foto", coba lagi lain kali.
                 reachable = false;
@@ -118,7 +151,10 @@ public final class PlacePhotoRepository {
             if (reachable) {
                 String stored = url != null ? url : NONE;
                 memory.put(key, stored);
-                prefs.edit().putString(key, stored).apply();
+                prefs.edit()
+                        .putString(key, stored)
+                        .putString(key + CREDIT_SUFFIX, credit != null ? credit : "")
+                        .apply();
             }
             String result = url;
             executors.runOnMain(() -> {
@@ -226,6 +262,111 @@ public final class PlacePhotoRepository {
             }
             return best;
         }
+    }
+
+    /**
+     * Cari di Openverse. Tanpa [dish]: judul foto harus memenuhi aturan ketat nama tempat. Dengan
+     * [dish]: judul harus menyebut hidangan itu (lihat {@link PlacePhotoMatcher#dishTitleMatches}).
+     *
+     * @return {url thumbnail, kredit}, atau null.
+     */
+    @Nullable
+    private String[] lookupOpenverse(@NonNull String query, @NonNull String placeName, @Nullable String dish)
+            throws Exception {
+        HttpUrl url = new HttpUrl.Builder()
+                .scheme("https")
+                .host("api.openverse.org")
+                .addPathSegments("v1/images/")
+                .addQueryParameter("q", query)
+                .addQueryParameter("page_size", "20")
+                .addQueryParameter("mature", "false")
+                .build();
+        Request request = new Request.Builder().url(url).header("User-Agent", USER_AGENT).build();
+        try (Response response = client.newCall(request).execute()) {
+            if (response.code() == 429) {
+                // Batas permintaan anonim habis: anggap gagal jaringan supaya dicoba lagi nanti.
+                throw new IllegalStateException("Openverse rate limited");
+            }
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new IllegalStateException("HTTP " + response.code());
+            }
+            JsonObject root = JsonParser.parseString(response.body().string()).getAsJsonObject();
+            if (!root.has("results")) return null;
+            for (JsonElement el : root.getAsJsonArray("results")) {
+                JsonObject item = el.getAsJsonObject();
+                String title = stringOf(item, "title");
+                String thumb = imageUrlOf(item);
+                if (title == null || thumb == null) continue;
+                boolean matches = dish == null
+                        ? PlacePhotoMatcher.fileTitleMatches(title, placeName)
+                        : PlacePhotoMatcher.dishTitleMatches(title, dish, placeName);
+                if (!matches) continue;
+                return new String[]{thumb, creditOf(item, dish != null)};
+            }
+            return null;
+        }
+    }
+
+    /**
+     * URL gambar yang bisa langsung dimuat. Thumbnail Openverse kadang gagal (HTTP 424), jadi foto
+     * Wikimedia dibuat thumbnail-nya langsung dari Commons dan foto Flickr dipakai apa adanya
+     * (ukurannya sudah wajar).
+     */
+    @Nullable
+    private static String imageUrlOf(@NonNull JsonObject item) {
+        String original = stringOf(item, "url");
+        if (original != null) {
+            String lower = original.toLowerCase(Locale.ROOT);
+            boolean raster = lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".png") || lower.endsWith(".webp");
+            String commons = "upload.wikimedia.org/wikipedia/commons/";
+            int at = original.indexOf(commons);
+            if (at >= 0) {
+                if (!raster || original.contains("/thumb/")) return null;
+                // Commons tidak membuat thumbnail yang lebih besar dari aslinya.
+                if (item.has("width") && !item.get("width").isJsonNull()
+                        && item.get("width").getAsInt() <= 960) {
+                    return original;
+                }
+                String path = original.substring(at + commons.length()); // c/c0/Nama.jpg
+                String file = path.substring(path.lastIndexOf('/') + 1);
+                return original.substring(0, at) + commons + "thumb/" + path + "/960px-" + file;
+            }
+            if (original.contains("staticflickr.com") && raster) return original;
+        }
+        return stringOf(item, "thumbnail");
+    }
+
+    /** "Ilustrasi · Foto: Nama · CC BY 2.0 · Flickr" (bagian yang kosong dilewati). */
+    @NonNull
+    private static String creditOf(@NonNull JsonObject item, boolean illustration) {
+        StringBuilder sb = new StringBuilder();
+        if (illustration) sb.append("Ilustrasi · ");
+        String creator = stringOf(item, "creator");
+        sb.append("Foto: ").append(creator != null ? creator : "tanpa nama");
+        String license = stringOf(item, "license");
+        if (license != null) {
+            sb.append(" · ");
+            if (license.equalsIgnoreCase("cc0") || license.equalsIgnoreCase("pdm")) {
+                sb.append(license.toUpperCase(Locale.ROOT));
+            } else {
+                sb.append("CC ").append(license.toUpperCase(Locale.ROOT));
+                String version = stringOf(item, "license_version");
+                if (version != null) sb.append(' ').append(version);
+            }
+        }
+        String source = stringOf(item, "source");
+        if (source != null) {
+            sb.append(" · ").append(Character.toUpperCase(source.charAt(0))).append(source.substring(1));
+        }
+        return sb.toString();
+    }
+
+    @Nullable
+    private static String stringOf(@NonNull JsonObject obj, @NonNull String field) {
+        if (!obj.has(field) || obj.get(field).isJsonNull()) return null;
+        String value = obj.get(field).getAsString().trim();
+        return value.isEmpty() ? null : value;
     }
 
     /** Artikel yang punya koordinat harus dekat destinasi; yang tidak punya dinilai dari judul saja. */

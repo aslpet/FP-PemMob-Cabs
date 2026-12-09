@@ -3,6 +3,7 @@ package com.example.fp_cabs.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -13,7 +14,7 @@ import com.example.fp_cabs.data.repository.PlacePhotoRepository
 import com.example.fp_cabs.model.ItineraryStop
 
 /**
- * URL foto sebuah destinasi (dari Wikipedia), atau null kalau belum ada / tidak ditemukan.
+ * URL foto sebuah destinasi (Wikipedia, Commons, atau Openverse), atau null kalau belum ada / tidak ditemukan.
  * Hasil yang sudah pernah dicek langsung tersedia tanpa menunggu jaringan.
  */
 @Composable
@@ -33,6 +34,15 @@ fun rememberPlacePhotoUrl(stop: ItineraryStop): String? {
         }
     }
     return url
+}
+
+/** Kredit foto [url] milik [stop] (penulis & lisensi), atau null. Dibaca dari cache repository. */
+@Composable
+fun rememberPlacePhotoCredit(stop: ItineraryStop, url: String?): String? {
+    val repository = (LocalContext.current.applicationContext as? CabsApp)?.placePhotoRepository
+        ?: return null
+    if (url == null) return null
+    return remember(url, stop.name, stop.lat, stop.lng) { repository.peekCredit(stop.name, stop.lat, stop.lng) }
 }
 
 /** Foto tempat yang memudar masuk saat selesai dimuat. */

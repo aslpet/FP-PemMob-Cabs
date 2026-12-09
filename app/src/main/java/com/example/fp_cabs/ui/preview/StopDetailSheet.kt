@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.domain.GeoGeometryUtils
 import com.example.fp_cabs.model.ItineraryStop
@@ -31,6 +32,7 @@ import com.example.fp_cabs.ui.components.CabsPrimaryButton
 import com.example.fp_cabs.ui.components.CategoryChip
 import com.example.fp_cabs.ui.components.PlacePhotoImage
 import com.example.fp_cabs.ui.components.rememberPlacePhotoUrl
+import com.example.fp_cabs.ui.components.rememberPlacePhotoCredit
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -56,6 +58,7 @@ fun StopDetailSheet(
     val cabs = LocalCabsColors.current
     val category = rememberPlaceCategory(stop)
     val photoUrl = rememberPlacePhotoUrl(stop)
+    val photoCredit = rememberPlacePhotoCredit(stop, photoUrl)
     val sheetColor = MaterialTheme.colorScheme.surface
     CabsBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -82,6 +85,18 @@ fun StopDetailSheet(
                                     )
                                 )
                         )
+                        if (photoCredit != null) {
+                            Text(
+                                text = photoCredit,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(start = 24.dp, end = 16.dp, top = 6.dp)
+                            )
+                        }
                     }
                 }
                 Column(

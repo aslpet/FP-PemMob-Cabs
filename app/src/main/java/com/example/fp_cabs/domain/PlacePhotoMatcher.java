@@ -1,10 +1,12 @@
 package com.example.fp_cabs.domain;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -79,6 +81,58 @@ public final class PlacePhotoMatcher {
             if (!GENERIC.contains(token)) return true;
         }
         return false;
+    }
+
+    /**
+     * Nama hidangan, dicocokkan ke nama tempat makan untuk foto ilustrasi kalau foto tempatnya
+     * sendiri tidak ada. Frasa dua kata diletakkan lebih dulu supaya "lontong balap" menang atas "lontong".
+     */
+    private static final List<String> DISHES = Arrays.asList(
+            "lontong balap", "lontong kupang", "lontong mie", "rujak cingur", "tahu tek", "tahu campur",
+            "nasi goreng", "nasi pecel", "nasi campur", "nasi kuning", "nasi uduk", "nasi padang",
+            "nasi krawu", "nasi bebek", "soto ayam", "soto daging", "soto betawi", "soto madura",
+            "sate ayam", "sate kambing", "sate klopo", "sate padang", "mie ayam", "bakmi", "mie goreng",
+            "bebek goreng", "ayam goreng", "ayam bakar", "ayam geprek", "ikan bakar", "es campur",
+            "es krim", "es teler", "kue lapis", "pisang goreng", "martabak manis",
+            "rawon", "soto", "sate", "bakso", "pecel", "rujak", "gudeg", "siomay", "batagor", "martabak",
+            "gado gado", "ketoprak", "tahu", "tempe", "seafood", "kopi", "rendang", "gulai", "sop",
+            "dimsum", "ramen", "sushi", "pizza", "burger", "roti", "kue", "donat", "bebek", "ayam"
+    );
+
+    /** Kata yang boleh menyertai nama hidangan di judul foto ilustrasi. */
+    private static final Set<String> DISH_TITLE_EXTRAS = new HashSet<>(Arrays.asList(
+            "indonesia", "indonesian", "jawa", "java", "timur", "east", "surabaya", "malang", "jakarta",
+            "bandung", "yogyakarta", "jogja", "semarang", "solo", "bali", "madura", "khas", "food",
+            "makanan", "dish", "street", "special", "spesial", "porsi", "sepiring", "semangkuk"
+    ));
+
+    /** Hidangan pertama yang disebut di nama tempat ("Lontong balap Pak Gendut" → "lontong balap"). */
+    @Nullable
+    public static String dishOf(@NonNull String placeName) {
+        String padded = " " + String.join(" ", significantTokens(placeName)) + " ";
+        for (String dish : DISHES) {
+            if (padded.contains(" " + dish + " ")) return dish;
+        }
+        return null;
+    }
+
+    /**
+     * Judul foto cocok sebagai ilustrasi [dish]: memuat semua kata hidangan, dan kata lainnya hanya
+     * kata dari nama tempat atau kata pelengkap umum. "Lontong Balap" lolos; "Bumbu lontong balap"
+     * dan "Soto Ayam #mataikan" tidak.
+     */
+    public static boolean dishTitleMatches(@NonNull String imageTitle, @NonNull String dish, @NonNull String placeName) {
+        String bare = imageTitle.replaceFirst("(?i)^file:", "").replaceFirst("\\.[A-Za-z0-9]{2,5}$", "");
+        Set<String> title = new LinkedHashSet<>();
+        for (String token : significantTokens(stripParenthetical(bare))) {
+            if (!token.matches("\\d+")) title.add(token);
+        }
+        Set<String> dishTokens = significantTokens(dish);
+        if (dishTokens.isEmpty() || !title.containsAll(dishTokens)) return false;
+        Set<String> allowed = new HashSet<>(dishTokens);
+        allowed.addAll(significantTokens(placeName));
+        allowed.addAll(DISH_TITLE_EXTRAS);
+        return allowed.containsAll(title);
     }
 
     /** Huruf kecil, tanpa aksen/tanda baca, tanpa kata sambung. Urutan dipertahankan. */
