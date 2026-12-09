@@ -41,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
@@ -245,10 +247,9 @@ fun ActiveTripScreen(
                         TripGuidancePanel(
                             uiState = uiState,
                             activeStop = activeStop,
+                            remainingMeters = remainingMeters,
                             onClose = onNavigateBack,
-                            onEndTrip = { showEarlyFinishConfirm = true },
                             onManualArrived = onManualArrived,
-                            onSkipStop = { skipConfirmStop = activeStop },
                             onOpenDelayDialog = onOpenDelayDialog
                         )
                     }
@@ -271,8 +272,22 @@ fun ActiveTripScreen(
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(bottom = 32.dp)
+                        .padding(bottom = 8.dp)
                 )
+
+                // Paling bawah sheet: mengakhiri perjalanan lebih awal (dengan konfirmasi).
+                if (!uiState.isLoading && itinerary != null) {
+                    TextButton(
+                        onClick = { showEarlyFinishConfirm = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 24.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Akhiri perjalanan", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     ) {
@@ -331,8 +346,22 @@ fun ActiveTripScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ManeuverBanner(uiState = uiState, activeStop = activeStop, maneuver = maneuver)
-                    TripInfoBoxes(uiState = uiState, activeStop = activeStop, remainingMeters = remainingMeters)
+                    ManeuverBanner(
+                        uiState = uiState,
+                        activeStop = activeStop,
+                        maneuver = maneuver,
+                        onCameraClick = {
+                            onOpenCamera(
+                                itinerary.id,
+                                itinerary.currentDayNumber,
+                                activeStop?.id,
+                                activeStop?.name ?: itinerary.title,
+                                uiState.userLat,
+                                uiState.userLng
+                            )
+                        }
+                    )
+                    TripInfoBoxes(uiState = uiState, activeStop = activeStop)
 
                     if (uiState.isRerouting) {
                         Surface(
@@ -410,26 +439,6 @@ fun ActiveTripScreen(
                             }
                         }
                     )
-                    val pressCamera = remember { MutableInteractionSource() }
-                    FloatingActionButton(
-                        interactionSource = pressCamera,
-                        onClick = {
-                            onOpenCamera(
-                                itinerary.id,
-                                itinerary.currentDayNumber,
-                                activeStop?.id,
-                                activeStop?.name ?: itinerary.title,
-                                uiState.userLat,
-                                uiState.userLng
-                            )
-                        },
-                        shape = CircleShape,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.pressScale(pressCamera)
-                    ) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = "Buka kamera")
-                    }
                 }
             }
 
@@ -447,12 +456,19 @@ fun ActiveTripScreen(
             it.id != stop.id && (it.status == StopStatus.ACTIVE || it.status == StopStatus.UPCOMING)
         }
         val isLastDay = itinerary.currentDayNumber >= itinerary.totalDays
+        val stopIndex = uiState.activeDayStops.indexOfFirst { it.id == stop.id }
+        val nextStop = uiState.activeDayStops
+            .filterIndexed { i, s -> i > stopIndex && s.id != stop.id && s.status == StopStatus.UPCOMING }
+            .firstOrNull()
+            ?: uiState.activeDayStops.firstOrNull { it.id != stop.id && it.status == StopStatus.UPCOMING }
         ArrivalDialog(
             stop = stop,
             city = itinerary.city,
             photoCountForStop = uiState.activeStopPhotoCount,
+            isLastStop = isLastStopOfDay,
+            nextStopName = nextStop?.name,
             continueLabel = when {
-                !isLastStopOfDay -> "Lanjut ke destinasi berikutnya"
+                !isLastStopOfDay -> "Lanjut"
                 isLastDay -> "Selesaikan perjalanan"
                 else -> "Selesaikan hari ${itinerary.currentDayNumber}"
             },

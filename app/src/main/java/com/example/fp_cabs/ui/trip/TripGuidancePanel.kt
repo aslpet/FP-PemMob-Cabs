@@ -9,6 +9,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -108,7 +112,9 @@ fun ManeuverBanner(
     uiState: TripUiState,
     activeStop: ItineraryStop?,
     maneuver: TurnGuidance.Maneuver?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Tombol kamera di ujung kanan banner (pengganti tombol mikrofon di Google Maps). */
+    onCameraClick: (() -> Unit)? = null
 ) {
     val hasGps = uiState.userLat != null && uiState.userLng != null
     Surface(
@@ -158,6 +164,23 @@ fun ManeuverBanner(
                 else -> {
                     DirectionArrow(relativeDeg = null, onBanner = true)
                     BannerText(headline = "Mencari sinyal GPS…", sub = "menuju ${activeStop.name}")
+                }
+            }
+            if (onCameraClick != null) {
+                val press = remember { MutableInteractionSource() }
+                Surface(
+                    onClick = onCameraClick,
+                    interactionSource = press,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .pressScale(press)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = "Ambil foto", modifier = Modifier.size(22.dp))
+                    }
                 }
             }
         }
@@ -211,21 +234,23 @@ private fun TurnGuidance.Type.icon(): ImageVector = when (this) {
 }
 
 /**
- * Dua kotak di bawah banner. Kiri: sisa waktu & jarak ke tujuan, plus jam tiba.
- * Kanan: urutan tempat hari ini ("2/5 tempat").
+ * Dua keping di bawah banner, seperti "Then ↱" di Google Maps dan setinggi satu sama lain.
+ * Kiri: tujuan berikutnya setelah tujuan aktif. Kanan: hari dan urutan tempat ("Hari 1 · 2/3 tempat").
  */
 @Composable
 fun TripInfoBoxes(
     uiState: TripUiState,
     activeStop: ItineraryStop?,
-    remainingMeters: Double,
     modifier: Modifier = Modifier
 ) {
-    val hasGps = uiState.userLat != null && uiState.userLng != null
     val stops = uiState.activeDayStops
     val index = stops.indexOfFirst { it.id == activeStop?.id }
     val doneCount = stops.count { it.status == StopStatus.DONE || it.status == StopStatus.SKIPPED }
     val position = if (index >= 0) index + 1 else doneCount
+    val nextStop = if (index >= 0) {
+        stops.drop(index + 1).firstOrNull { it.status == StopStatus.UPCOMING }
+    } else null
+    val itinerary = uiState.itinerary
 
     Row(
         modifier = modifier
@@ -233,45 +258,87 @@ fun TripInfoBoxes(
             .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        InfoBox(modifier = Modifier.weight(1f)) {
-            if (hasGps && activeStop != null) {
-                val eta = uiState.etaMinutes.coerceAtLeast(1)
-                val arrive = remember(eta, uiState.etaMinutes) {
-                    val c = Calendar.getInstance().apply { add(Calendar.MINUTE, eta) }
-                    "%02d.%02d".format(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
-                }
-                Text(
-                    text = Formatters.duration(eta),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "${Formatters.distance(remainingMeters)} · tiba $arrive",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else {
-                Text("–", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text = if (activeStop == null) "Hari ini selesai" else "Menunggu GPS",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        InfoChip(modifier = Modifier.weight(1f)) {
+            Text("Lalu", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f))
+            Icon(
+                imageVector = if (nextStop != null) Icons.Rounded.TurnRight else Icons.Rounded.Flag,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            AnimatedContent(
+                targetState = when {
+                    activeStop == null -> "hari ini selesai"
+                    nextStop != null -> nextStop.name
+                    else -> "tempat terakhir"
+                },
+                transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
+                label = "next_stop_chip",
+                modifier = Modifier.weight(1f)
+            ) { label ->
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        InfoBox(modifier = Modifier.weight(1f)) {
+        InfoChip {
+            val dayText = if (itinerary != null && itinerary.totalDays > 1) "Hari ${itinerary.currentDayNumber} · " else ""
+            AnimatedContent(
+                targetState = "$dayText$position/${stops.size} tempat",
+                transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) },
+                label = "position_chip"
+            ) { label ->
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Keping kecil berwarna utama yang lebih gelap, menempel di bawah banner. */
+@Composable
+private fun InfoChip(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        contentColor = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 4.dp,
+        modifier = modifier.fillMaxHeight()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
+    }
+}
+
+/** Sisa waktu besar + jarak · jam tiba, seperti baris bawah Google Maps ("17 mnt / 5,3 km · 15.48"). */
+@Composable
+private fun EtaSummary(uiState: TripUiState, activeStop: ItineraryStop?, remainingMeters: Double, modifier: Modifier = Modifier) {
+    val hasGps = uiState.userLat != null && uiState.userLng != null
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hasGps && activeStop != null) {
+            val eta = uiState.etaMinutes.coerceAtLeast(1)
+            val arrive = remember(eta) {
+                val c = Calendar.getInstance().apply { add(Calendar.MINUTE, eta) }
+                "%02d.%02d".format(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+            }
+            AnimatedContent(
+                targetState = Formatters.duration(eta),
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "eta"
+            ) { text ->
+                Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            }
             Text(
-                text = "$position/${stops.size}",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "tempat hari ini",
+                text = "${Formatters.distance(remainingMeters)} · tiba $arrive",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
+            )
+        } else {
+            Text(
+                text = if (activeStop == null) "Hari ini selesai" else "Menunggu GPS…",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -303,45 +370,21 @@ private fun InfoBox(modifier: Modifier = Modifier, content: @Composable () -> Un
 fun TripGuidancePanel(
     uiState: TripUiState,
     activeStop: ItineraryStop?,
+    remainingMeters: Double,
     onClose: () -> Unit,
-    onEndTrip: () -> Unit,
     onManualArrived: () -> Unit,
-    onSkipStop: () -> Unit,
     onOpenDelayDialog: () -> Unit
 ) {
     val cabsColors = LocalCabsColors.current
-    val itinerary = uiState.itinerary
-    var menuExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Rounded.Close, contentDescription = "Tutup panduan", tint = MaterialTheme.colorScheme.onSurface)
             }
-            Text(
-                text = if (itinerary != null) {
-                    if (itinerary.totalDays > 1) "Hari ${itinerary.currentDayNumber} dari ${itinerary.totalDays}"
-                    else "Hari ${itinerary.currentDayNumber}"
-                } else "",
-                style = MaterialTheme.typography.labelLarge,
-                color = cabsColors.textMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
-            )
-            Box {
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Rounded.MoreHoriz, contentDescription = "Menu perjalanan", tint = MaterialTheme.colorScheme.onSurface)
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Akhiri perjalanan", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            menuExpanded = false
-                            onEndTrip()
-                        }
-                    )
-                }
-            }
+            EtaSummary(uiState = uiState, activeStop = activeStop, remainingMeters = remainingMeters, modifier = Modifier.weight(1f))
+            // Penyeimbang lebar tombol tutup supaya ETA tepat di tengah ("Akhiri perjalanan" ada di paling bawah sheet).
+            Spacer(modifier = Modifier.size(40.dp))
         }
 
         if (activeStop == null) {
@@ -373,7 +416,6 @@ fun TripGuidancePanel(
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelButton(text = "Lewati", primary = false, onClick = onSkipStop, modifier = Modifier.weight(1f))
             PanelButton(text = "Saya telat", primary = false, onClick = onOpenDelayDialog, modifier = Modifier.weight(1f))
             // Di tempat terakhir hari ini, tombol utama menutup hari/perjalanan (lewat dialog tiba).
             val isLastStop = uiState.activeDayStops.none { it.id != activeStop.id && it.status == StopStatus.UPCOMING }
@@ -553,14 +595,6 @@ fun TodaySchedule(
                         maxLines = if (expanded) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
-                    )
-                    Icon(
-                        Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = cabsColors.textMuted,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(chevron)
                     )
                 }
                 AnimatedVisibility(
