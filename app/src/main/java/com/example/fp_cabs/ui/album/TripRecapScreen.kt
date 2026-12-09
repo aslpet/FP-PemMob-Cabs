@@ -53,6 +53,7 @@ import com.example.fp_cabs.ui.components.DialogStatTile
 import com.example.fp_cabs.ui.components.RouteThumbnail
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
+import com.example.fp_cabs.ui.components.sharedContainer
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -61,6 +62,8 @@ import java.util.Locale
 @Composable
 fun TripRecapScreen(
     uiState: AlbumUiState,
+    /** Kunci shared element sampul; kartu kenangan di Album membesar ke sini. */
+    heroSharedKey: String? = null,
     onSelectRecapDay: (Int) -> Unit,
     onDeletePhoto: (TripPhotoEntity) -> Unit,
     onNavigateBack: () -> Unit
@@ -101,7 +104,7 @@ fun TripRecapScreen(
         }
 
         if (uiState.isLoading) {
-            RecapSkeleton()
+            RecapSkeleton(heroSharedKey)
             return@Column
         }
 
@@ -130,7 +133,7 @@ fun TripRecapScreen(
         ) {
             // Sampul: foto pertama perjalanan; kalau belum ada foto, gambar rutenya.
             item(key = "hero") {
-                RecapHero(itinerary = itinerary, coverPath = coverPath)
+                RecapHero(itinerary = itinerary, coverPath = coverPath, sharedKey = heroSharedKey)
             }
 
             item(key = "stats") {
@@ -261,14 +264,17 @@ private fun PhotoGrid(photos: List<TripPhotoEntity>, onOpen: (Int) -> Unit) {
 
 /** Kerangka Recap: sampul, tiga kotak angka, lalu peta jejak perjalanan. */
 @Composable
-private fun RecapSkeleton() {
+private fun RecapSkeleton(heroSharedKey: String?) {
     SkeletonScreen {
         Column(
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // Memegang kunci sampul juga, supaya kartu dari Album tetap mendarat di tempatnya
+            // meskipun data recap belum selesai dimuat.
             SkeletonBlock(
                 modifier = Modifier
+                    .sharedContainer(heroSharedKey, MaterialTheme.shapes.large)
                     .fillMaxWidth()
                     .height(200.dp),
                 shape = MaterialTheme.shapes.large
@@ -307,9 +313,10 @@ private fun SectionTitle(text: String) {
 
 /** Foto sampul 200 dp dengan judul & tanggal di atas peredup (Figma: hero photo). */
 @Composable
-private fun RecapHero(itinerary: Itinerary, coverPath: String?) {
+private fun RecapHero(itinerary: Itinerary, coverPath: String?, sharedKey: String?) {
     Box(
         modifier = Modifier
+            .sharedContainer(sharedKey, MaterialTheme.shapes.large)
             .fillMaxWidth()
             .height(200.dp)
             .clip(MaterialTheme.shapes.large)

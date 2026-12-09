@@ -6,6 +6,10 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.LocalIndication
 import com.example.fp_cabs.ui.components.pressScale
+import com.example.fp_cabs.ui.components.SharedKeys
+import com.example.fp_cabs.ui.components.sharedContainer
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
@@ -414,6 +419,9 @@ private fun PlanTile(
 
     Box(
         modifier = Modifier
+            // Membesar menjadi layar Itinerary saat dibuka (lihat SharedTransitions.kt). Isi tile
+            // diukur ulang, bukan diskalakan, supaya labelnya tidak ikut membesar.
+            .sharedContainer(SharedKeys.planContainer(itinerary.id), shape)
             .pressScale(press)
             .width(PlanTileWidth)
             .height(PlanTileHeight)
@@ -486,6 +494,7 @@ private fun PlanTile(
 
 private val MemoryCardWidth = 280.dp
 private val MemoryCardHeight = 352.dp
+private const val NoSourcePhoto = -1L
 
 @Composable
 private fun TripMemorySection(
@@ -494,8 +503,17 @@ private fun TripMemorySection(
     onOpenRecap: () -> Unit,
     onDelete: () -> Unit
 ) {
+    // Kartu yang diketuk menjadi sampul Recap. Header dan kartu "Lihat recap" memakai kartu pertama.
+    // Disimpan saveable supaya saat Back dari Recap sampul kembali ke kartu yang sama.
+    var sourcePhotoId by rememberSaveable(itinerary.id) { mutableLongStateOf(NoSourcePhoto) }
+    val heroKey = SharedKeys.recapHero(itinerary.id)
+    val openFromFirst = {
+        sourcePhotoId = NoSourcePhoto
+        onOpenRecap()
+    }
+
     Column(modifier = Modifier.padding(top = 24.dp)) {
-        TripMemoryHeader(itinerary = itinerary, onOpenRecap = onOpenRecap, onDelete = onDelete)
+        TripMemoryHeader(itinerary = itinerary, onOpenRecap = openFromFirst, onDelete = onDelete)
         Spacer(modifier = Modifier.height(12.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 24.dp),
@@ -507,22 +525,31 @@ private fun TripMemorySection(
                     RouteThumbnail(
                         itinerary = itinerary,
                         modifier = Modifier
+                            .sharedContainer(heroKey, MaterialTheme.shapes.large)
                             .width(MemoryCardWidth)
                             .height(MemoryCardHeight)
                             .clip(MaterialTheme.shapes.large)
-                            .clickable(onClickLabel = "Buka recap", onClick = onOpenRecap)
+                            .clickable(onClickLabel = "Buka recap", onClick = openFromFirst)
                     )
                 }
             } else {
-                items(photos, key = { it.id }) { photo ->
-                    MemoryPhotoCard(photo = photo, onClick = onOpenRecap)
+                itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+                    val isSource = photo.id == sourcePhotoId || (sourcePhotoId == NoSourcePhoto && index == 0)
+                    MemoryPhotoCard(
+                        photo = photo,
+                        sharedKey = if (isSource) heroKey else null,
+                        onClick = {
+                            sourcePhotoId = photo.id
+                            onOpenRecap()
+                        }
+                    )
                 }
             }
             item(key = "recap") {
                 val pressRecap = remember { MutableInteractionSource() }
                 Surface(
                     interactionSource = pressRecap,
-                    onClick = onOpenRecap,
+                    onClick = openFromFirst,
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier.pressScale(pressRecap)
@@ -636,7 +663,7 @@ private fun TripMemoryHeader(itinerary: Itinerary, onOpenRecap: () -> Unit, onDe
 private val OnPhoto = Color.White
 
 @Composable
-private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
+private fun MemoryPhotoCard(photo: TripPhotoEntity, sharedKey: String?, onClick: () -> Unit) {
     val timeStr = remember(photo.takenAt) {
         SimpleDateFormat("EEE, HH.mm", Locale.forLanguageTag("id")).format(Date(photo.takenAt))
     }
@@ -644,6 +671,7 @@ private fun MemoryPhotoCard(photo: TripPhotoEntity, onClick: () -> Unit) {
 
     Box(
         modifier = Modifier
+            .sharedContainer(sharedKey, MaterialTheme.shapes.large)
             .pressScale(press, pressedScale = 0.97f)
             .width(MemoryCardWidth)
             .height(MemoryCardHeight)
