@@ -134,7 +134,8 @@ class DesignPreviewActivity : ComponentActivity() {
                         stopName = "Lontong balap Pak Gendut", lat = -7.2575, lng = 112.7350,
                         onNavigateBack = {}
                     )
-                    else -> OnboardingScreen(onFinish = {})
+                    // Di layar pratinjau tidak ada Login; "Mulai"/"Lewati" cukup menutup pratinjau.
+                    else -> OnboardingScreen(onFinish = { this@DesignPreviewActivity.finish() })
                 }
             }
         }

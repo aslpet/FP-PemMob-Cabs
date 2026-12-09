@@ -130,7 +130,7 @@ File: `ui/onboarding/*`.
 
 - [x] Carousel 3–4 halaman: rencanakan dengan AI, dipandu langsung, simpan kenangan.
 - [x] Titik indikator ikut bergerak saat digeser; tombol "Lanjut" menjadi "Mulai" di halaman terakhir.
-- [ ] Animasi bertahap di tiap halaman (chip destinasi bergulir masuk, rute tergambar, kartu foto menyebar), dengan efek pegas. Pakai logo `ic_cabs_logo`.
+- [x] Animasi bertahap di tiap halaman (chip destinasi bergulir masuk, rute tergambar, kartu foto menyebar), dengan efek pegas. Pakai logo `ic_cabs_logo`.
 
 ---
 

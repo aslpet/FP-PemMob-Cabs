@@ -58,9 +58,12 @@ val DarkErrorContainer = Color(0xFF450A0A)
 // Scrim di belakang dialog & overlay (Figma Foundations: hitam 45%). Sama di kedua tema.
 val Scrim = Color(0x73000000)
 
-// Latar peta pada ilustrasi statis (onboarding). Sama di tema terang & gelap karena
-// jalan & rute di vector-nya berwarna tetap (putih/teal), mengikuti Figma.
+// Peta mini pada ilustrasi onboarding (RouteMap). Sama di tema terang & gelap karena
+// ilustrasinya mengikuti Figma: latar hijau pucat, jalan putih, rute teal.
 val MapIllustrationBackground = Color(0xFFE6EEEA)
+val MapIllustrationStreet = Color(0xFFFFFFFF)
+val MapIllustrationBlock = Color(0xFFCFE6D8)
+val MapIllustrationRoute = Color(0xFF0D9488)
 
 // ---- Palet ceria (hari & kategori tempat) ----
 // Setiap keluarga warna punya pasangan untuk tema terang (aksen 700 di atas wadah 100) dan gelap
