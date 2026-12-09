@@ -29,7 +29,14 @@ import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.ui.components.CabsBottomSheet
 import com.example.fp_cabs.ui.components.CabsPrimaryButton
 import com.example.fp_cabs.ui.components.CategoryChip
-import com.example.fp_cabs.ui.components.CategoryIcon
+import com.example.fp_cabs.ui.components.PlacePhotoImage
+import com.example.fp_cabs.ui.components.rememberPlacePhotoUrl
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Brush
 import com.example.fp_cabs.ui.components.rememberPlaceCategory
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
@@ -48,21 +55,52 @@ fun StopDetailSheet(
 ) {
     val cabs = LocalCabsColors.current
     val category = rememberPlaceCategory(stop)
+    val photoUrl = rememberPlacePhotoUrl(stop)
+    val sheetColor = MaterialTheme.colorScheme.surface
     CabsBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .animateContentSize(tween(350))
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                CategoryIcon(category = category, placeName = stop.name, size = 56.dp)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Kepala: foto tempat sebagai latar yang memudar ke warna sheet; nama & kategori di atasnya.
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (photoUrl != null) {
+                    Box(modifier = Modifier.matchParentSize()) {
+                        PlacePhotoImage(url = photoUrl, modifier = Modifier.fillMaxSize())
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to sheetColor.copy(alpha = 0.55f),
+                                        0.2f to sheetColor.copy(alpha = 0.05f),
+                                        0.5f to sheetColor.copy(alpha = 0.25f),
+                                        0.72f to sheetColor.copy(alpha = 0.88f),
+                                        1f to sheetColor
+                                    )
+                                )
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = if (photoUrl != null) 150.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(stop.name, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                     CategoryChip(category = category, placeName = stop.name)
                 }
             }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DetailRow(Icons.Rounded.Schedule, "Jadwal", timeRange(stop))
@@ -113,6 +151,7 @@ fun StopDetailSheet(
                     onClick = onEdit,
                     leading = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 )
+            }
             }
         }
     }

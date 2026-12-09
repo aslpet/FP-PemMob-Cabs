@@ -14,6 +14,7 @@ import com.example.fp_cabs.data.remote.GeminiApiClient;
 import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
+import com.example.fp_cabs.data.repository.PlacePhotoRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
 import com.example.fp_cabs.domain.ItineraryScheduler;
 import com.example.fp_cabs.sensor.CameraCaptureManager;
@@ -43,6 +44,7 @@ public class CabsApp extends Application {
     private CompassSensorManager compassSensorManager;
     private CameraCaptureManager cameraCaptureManager;
     private CabsViewModelFactory viewModelFactory;
+    private PlacePhotoRepository placePhotoRepository;
 
     @Override
     public void onCreate() {
@@ -74,6 +76,7 @@ public class CabsApp extends Application {
         locationTracker = new LocationTracker(this);
         placeNameResolver = new PlaceNameResolver(this, executors);
         compassSensorManager = new CompassSensorManager(this);
+        placePhotoRepository = new PlacePhotoRepository(this, executors);
         cameraCaptureManager = new CameraCaptureManager(this, photoRepository, executors);
 
         viewModelFactory = new CabsViewModelFactory(
@@ -111,5 +114,11 @@ public class CabsApp extends Application {
     @NonNull
     public ApiConfigManager getApiConfigManager() {
         return apiConfigManager;
+    }
+
+    /** Foto tempat dari Wikipedia; dibaca langsung oleh komponen foto di UI. */
+    @NonNull
+    public PlacePhotoRepository getPlacePhotoRepository() {
+        return placePhotoRepository;
     }
 }

@@ -53,6 +53,13 @@ public final class PreviewViewModel extends ViewModel {
     private int mapDay = 1;
     private List<GeocodedPlace> autocompleteResults = Collections.emptyList();
 
+    /** Id yang terakhir diminta lewat loadItinerary (draft berganti id setelah tersimpan). */
+    @Nullable
+    private String requestedItineraryId;
+    private boolean autoSaveInFlight = false;
+    private boolean autoSavePending = false;
+    private boolean startQueued = false;
+
     public PreviewViewModel(
             @NonNull AuthRepository authRepository,
             @NonNull ItineraryRepository itineraryRepository,
@@ -83,9 +90,11 @@ public final class PreviewViewModel extends ViewModel {
     }
 
     public void loadItinerary(@NonNull String itineraryId) {
-        if (workingItinerary != null && itineraryId.equals(workingItinerary.getId())) {
+        if (workingItinerary != null && (itineraryId.equals(workingItinerary.getId())
+                || itineraryId.equals(requestedItineraryId))) {
             return;
         }
+        requestedItineraryId = itineraryId;
         String uid = authRepository.getCurrentUserId();
         publishState(true, false, false, false, null);
 
@@ -95,6 +104,8 @@ public final class PreviewViewModel extends ViewModel {
             timelineDay = 0;
             mapDay = 1;
             publishState(false, false, false, false, null);
+            // Rencana baru dari chat langsung tersimpan; tidak perlu tombol "Simpan".
+            autoSave();
             return;
         }
 
@@ -136,6 +147,7 @@ public final class PreviewViewModel extends ViewModel {
         if (!clean.isEmpty()) {
             workingItinerary.setTitle(clean);
             publishState(false, false, false, false, null);
+            autoSave();
         }
     }
 
@@ -161,6 +173,7 @@ public final class PreviewViewModel extends ViewModel {
         }
         recomputeCostTotal();
         publishState(false, false, false, false, null);
+        autoSave();
     }
 
     public void moveStop(@NonNull String stopId, int direction) {
@@ -297,6 +310,12 @@ public final class PreviewViewModel extends ViewModel {
 
     public void startOrResumeTrip() {
         if (workingItinerary == null) return;
+        if (autoSaveInFlight) {
+            // Tunggu simpan otomatis selesai supaya draft tidak tersimpan dua kali dengan id berbeda.
+            startQueued = true;
+            publishState(false, true, false, false, null);
+            return;
+        }
         String uid = authRepository.getCurrentUserId();
         if (uid == null) {
             publishState(false, false, false, false, "Kamu belum login.");
@@ -343,6 +362,7 @@ public final class PreviewViewModel extends ViewModel {
             public void onSuccess(@NonNull Itinerary updated) {
                 workingItinerary = updated;
                 publishState(false, false, false, false, null);
+                autoSave();
             }
 
             @Override
@@ -351,6 +371,59 @@ public final class PreviewViewModel extends ViewModel {
                 publishState(false, false, false, false, UserFacingErrors.forMapService(errorMessage, "Rute belum bisa dihitung ulang. Coba lagi."));
             }
         });
+    }
+
+    /**
+     * Simpan diam-diam (tanpa pindah layar) setiap kali rencana yang masih bisa diedit berubah.
+     * Hanya satu penyimpanan berjalan; perubahan selama menyimpan disusulkan sekali lagi.
+     */
+    private void autoSave() {
+        if (workingItinerary == null || !isEditableInternal()) return;
+        String uid = authRepository.getCurrentUserId();
+        if (uid == null) return;
+        if (autoSaveInFlight) {
+            autoSavePending = true;
+            return;
+        }
+        autoSaveInFlight = true;
+        Itinerary snapshot = workingItinerary.copy();
+        snapshot.setStatus(ItineraryStatus.SAVED);
+        itineraryRepository.saveItinerary(uid, snapshot, new ResultCallback<>() {
+            @Override
+            public void onSuccess(@NonNull Itinerary saved) {
+                autoSaveInFlight = false;
+                if (workingItinerary != null) {
+                    // Hanya identitas yang diambil; isi rencana mungkin sudah diedit lagi.
+                    workingItinerary.setId(saved.getId());
+                    workingItinerary.setUserId(saved.getUserId());
+                    workingItinerary.setCreatedAt(saved.getCreatedAt());
+                    workingItinerary.setUpdatedAt(saved.getUpdatedAt());
+                }
+                afterAutoSave();
+            }
+
+            @Override
+            public void onError(@NonNull String errorMessage) {
+                autoSaveInFlight = false;
+                Log.w(TAG, "Auto-save failed: " + errorMessage);
+                if (!startQueued) {
+                    publishState(false, false, false, false,
+                            UserFacingErrors.fromRaw(errorMessage, "Rencana belum tersimpan. Periksa koneksi internet."));
+                }
+                afterAutoSave();
+            }
+        });
+    }
+
+    private void afterAutoSave() {
+        if (startQueued) {
+            startQueued = false;
+            autoSavePending = false;
+            startOrResumeTrip();
+        } else if (autoSavePending) {
+            autoSavePending = false;
+            autoSave();
+        }
     }
 
     @Nullable

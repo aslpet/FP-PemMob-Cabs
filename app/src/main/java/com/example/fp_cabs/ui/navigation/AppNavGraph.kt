@@ -394,7 +394,6 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                         onSearchPlaces = { previewVm.searchPlaces(it) },
                                         onClearAutocomplete = { previewVm.clearAutocomplete() },
                                         onAddPlace = { place, day -> previewVm.addPlaceAsStop(place, day) },
-                                        onSaveClick = { previewVm.saveItinerary() },
                                         onStartOrResumeClick = { previewVm.startOrResumeTrip() },
                                         onClearError = { previewVm.clearError() },
                                         onEditWithAi = {

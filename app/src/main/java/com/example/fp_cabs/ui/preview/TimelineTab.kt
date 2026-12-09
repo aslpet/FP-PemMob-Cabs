@@ -39,10 +39,27 @@ import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.R
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.ItineraryStop
-import com.example.fp_cabs.ui.components.CategoryIcon
+import com.example.fp_cabs.ui.components.CategoryChip
+import com.example.fp_cabs.ui.components.PlacePhotoImage
+import com.example.fp_cabs.ui.components.rememberPlacePhotoUrl
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LayoutModifier
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
 import com.example.fp_cabs.ui.components.DayFilterChips
 import com.example.fp_cabs.ui.components.rememberPlaceCategory
-import com.example.fp_cabs.ui.theme.categoryHue
 import com.example.fp_cabs.ui.theme.dayHue
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.fp_cabs.ui.components.staggeredAppear
@@ -189,7 +206,7 @@ private fun UnverifiedLocationsBanner(
 }
 
 /**
- * Kartu jadwal ringkas: jam · nomor berwarna hari · ilustrasi kategori + nama. Detail (catatan, biaya,
+ * Kartu jadwal ringkas: jam · nomor berwarna hari · foto tempat (bila ada) + nama + label kategori. Detail (catatan, biaya,
  * alamat) dibuka lewat [onClick].
  */
 @Composable
@@ -202,7 +219,6 @@ private fun TimelineStopCard(
     val cabsColors = LocalCabsColors.current
     val hue = dayHue(stop.dayNumber)
     val category = rememberPlaceCategory(stop)
-    val catHue = categoryHue(category)
 
     Row(
         modifier = Modifier
@@ -273,33 +289,67 @@ private fun TimelineStopCard(
                     .pressScale(pressCard)
                     .fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CategoryIcon(category = category, placeName = stop.name, size = 40.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stop.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = category.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = catHue.accent
-                        )
+                // Foto tempat (kalau ada di Wikipedia) di sisi kiri, memudar ke warna kartu ke kanan,
+                // sehingga teks di kanan tetap terbaca. Tanpa foto, kartu hanya berisi teks.
+                val photoUrl = rememberPlacePhotoUrl(stop)
+                val cardColor = MaterialTheme.colorScheme.surface
+                // Lebar kartu diukur lewat onSizeChanged (bukan BoxWithConstraints, yang tidak
+                // mendukung IntrinsicSize pada baris jadwal).
+                var cardWidthPx by remember { mutableIntStateOf(0) }
+                val density = LocalDensity.current
+                Box(modifier = Modifier.fillMaxWidth().onSizeChanged { cardWidthPx = it.width }) {
+                    val textStart by animateDpAsState(
+                        targetValue = if (photoUrl != null && cardWidthPx > 0) with(density) { (cardWidthPx * 0.36f).toDp() } else 14.dp,
+                        animationSpec = tween(350),
+                        label = "card_text_start"
+                    )
+                    if (photoUrl != null) {
+                        Box(modifier = Modifier.matchParentSize().then(IgnoreIntrinsics)) {
+                            PlacePhotoImage(
+                                url = photoUrl,
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(0.5f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            0f to cardColor.copy(alpha = 0f),
+                                            0.16f to cardColor.copy(alpha = 0.1f),
+                                            0.34f to cardColor.copy(alpha = 0.82f),
+                                            0.48f to cardColor
+                                        )
+                                    )
+                            )
+                        }
                     }
-                    if (!stop.isGeocodeVerified()) {
-                        Icon(
-                            imageVector = Icons.Rounded.WarningAmber,
-                            contentDescription = "Lokasi perkiraan",
-                            tint = cabsColors.warning,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 72.dp)
+                            .padding(start = textStart, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stop.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            CategoryChip(category = category, placeName = stop.name)
+                        }
+                        if (!stop.isGeocodeVerified()) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = "Lokasi perkiraan",
+                                tint = cabsColors.warning,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -337,4 +387,20 @@ private fun DayChip(day: Int) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
+}
+
+/**
+ * Lapisan foto tidak boleh ikut menentukan tinggi kartu: baris jadwal memakai IntrinsicSize.Min,
+ * dan tanpa ini ukuran asli gambar bisa membuat kartu memanjang.
+ */
+private object IgnoreIntrinsics : LayoutModifier {
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = 0
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurable: IntrinsicMeasurable, width: Int) = 0
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurable: IntrinsicMeasurable, height: Int) = 0
 }

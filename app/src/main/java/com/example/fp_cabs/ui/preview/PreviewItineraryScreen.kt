@@ -77,7 +77,6 @@ fun PreviewItineraryScreen(
     onSearchPlaces: (String) -> Unit,
     onClearAutocomplete: () -> Unit,
     onAddPlace: (GeocodedPlace, Int) -> Unit,
-    onSaveClick: () -> Unit,
     onStartOrResumeClick: () -> Unit,
     onClearError: () -> Unit,
     /** Buka chat AI dengan itinerary ini sebagai bahan; hasilnya jadi rencana baru. null = sembunyikan. */
@@ -167,24 +166,7 @@ fun PreviewItineraryScreen(
                             .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Figma menaruh "Tambah destinasi" di sini; "Simpan" dipertahankan karena
-                        // itulah satu-satunya cara menyimpan itinerary tanpa langsung memulainya.
-                        if (uiState.isEditable) {
-                            val pressSave = remember { MutableInteractionSource() }
-                            OutlinedButton(
-                                interactionSource = pressSave,
-                                onClick = onSaveClick,
-                                enabled = !uiState.isSaving && !uiState.isRecalculatingRoute,
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, LocalCabsColors.current.outlineStrong),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.pressScale(pressSave)
-                                    .weight(1f)
-                                    .height(52.dp)
-                            ) {
-                                Text("Simpan", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                        // Tidak ada tombol "Simpan": rencana tersimpan otomatis saat dibuka dan setiap diedit.
                         val pressStart = remember { MutableInteractionSource() }
                         Button(
                             interactionSource = pressStart,
