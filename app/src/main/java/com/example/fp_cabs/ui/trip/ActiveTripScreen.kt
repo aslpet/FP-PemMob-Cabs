@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -178,6 +180,7 @@ fun ActiveTripScreen(
     val density = LocalDensity.current
     var guidanceHeightPx by remember { mutableIntStateOf(0) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // Handle sheet (12 + 4 + 16 dp) + panel panduan (sudah termasuk jarak bawahnya) + area gesture bar.
     val sheetPeekHeight = if (guidanceHeightPx == 0) 260.dp
         else with(density) { guidanceHeightPx.toDp() } + 32.dp + navBarBottom
@@ -269,6 +272,16 @@ fun ActiveTripScreen(
                     followUser = followUser,
                     compassRotateMap = compassRotateMap,
                     cameraRecenterTrigger = recenterTrigger,
+                    // Atas: tombol tutup/pil kemajuan/GPS. Bawah: bagian sheet yang selalu terlihat.
+                    contentPadding = PaddingValues(
+                        top = statusBarTop + MapTopControlsHeight,
+                        bottom = sheetPeekHeight
+                    ),
+                    // Menggeser/mencubit/memutar peta melepas mode ikuti; tombol GPS mengaktifkannya lagi.
+                    onUserGesture = {
+                        followUser = false
+                        compassRotateMap = false
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -546,6 +559,9 @@ fun ActiveTripScreen(
 }
 
 /** Tombol bulat 44 dp di atas peta (Figma: elevasi L1). */
+/** Tinggi baris kontrol di atas peta: padding 8 dp + tombol 44 dp + padding 8 dp. */
+private val MapTopControlsHeight = 60.dp
+
 @Composable
 private fun MapCircleButton(
     @DrawableRes iconRes: Int,

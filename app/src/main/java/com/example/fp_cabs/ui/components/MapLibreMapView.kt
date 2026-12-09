@@ -8,10 +8,12 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.location.Location
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -24,11 +26,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -57,6 +62,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import kotlin.math.abs
 
 data class MapRouteLine(
     val dayNumber: Int,
@@ -79,6 +85,33 @@ private const val IMG_PUCK = "cabs-img-puck"
 private const val ROUTE_DRAW_DURATION_MS = 900L
 private const val ROUTE_DRAW_MAX_UPDATES = 36
 
+/** Zoom saat kamera dipusatkan ke pengguna (pertama kali, atau lewat tombol pusatkan). */
+private const val FOLLOW_ZOOM = 16.0
+
+/** Selama mengikuti pengguna, kamera baru digerakkan kalau posisi/arah berubah sebesar ini. */
+private const val FOLLOW_MIN_MOVE_M = 3f
+private const val FOLLOW_MIN_BEARING_DEG = 3.0
+
+/** Jarak tepi saat membingkai semua destinasi, di luar [contentPadding]. */
+private val BOUNDS_MARGIN = 40.dp
+
+/** Status kamera yang tidak perlu memicu recomposition. */
+private class CameraTracker {
+    var boundsKey = ""
+    var wasFollowing = false
+    var recenterTrigger = 0
+    var followLat = Double.NaN
+    var followLng = Double.NaN
+    var followBearing = Double.NaN
+    var followPaddingKey = ""
+}
+
+/**
+ * @param contentPadding bagian peta yang tertutup elemen lain (kontrol atas, bottom sheet).
+ *   Kamera memusatkan dan membingkai di area yang masih terlihat.
+ * @param onUserGesture dipanggil saat pengguna menggeser, mencubit, atau memutar peta.
+ *   Layar memakainya untuk mematikan [followUser], supaya kamera tidak ditarik balik.
+ */
 @Composable
 fun MapLibreMapView(
     stops: List<ItineraryStop>,
@@ -90,11 +123,26 @@ fun MapLibreMapView(
     compassRotateMap: Boolean = false,
     cameraRecenterTrigger: Int = 0,
     animateRouteDraw: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    onUserGesture: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isDark = LocalIsDarkTheme.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val currentOnUserGesture by rememberUpdatedState(onUserGesture)
+    // Urutan kiri, atas, kanan, bawah dalam piksel, sesuai API kamera MapLibre.
+    val paddingPx = with(density) {
+        doubleArrayOf(
+            contentPadding.calculateLeftPadding(layoutDirection).toPx().toDouble(),
+            contentPadding.calculateTopPadding().toPx().toDouble(),
+            contentPadding.calculateRightPadding(layoutDirection).toPx().toDouble(),
+            contentPadding.calculateBottomPadding().toPx().toDouble()
+        )
+    }
+    val boundsMarginPx = with(density) { BOUNDS_MARGIN.roundToPx() }
     val app = context.applicationContext as CabsApp
     val configState by app.apiConfigManager.configLiveData.observeAsState()
     val tomTomMapKey = configState?.tomTomMapApiKey.orEmpty()
@@ -120,8 +168,7 @@ fun MapLibreMapView(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var lastLoadedStyleUrl by remember { mutableStateOf("") }
-    var lastBoundsKey by remember { mutableStateOf("") }
-    var lastRecenterTrigger by remember { mutableStateOf(0) }
+    val camera = remember { CameraTracker() }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -183,6 +230,11 @@ fun MapLibreMapView(
                 mapView.getMapAsync { map ->
                     map.uiSettings.isAttributionEnabled = false
                     map.uiSettings.isLogoEnabled = false
+                    map.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                            currentOnUserGesture()
+                        }
+                    }
                     mapLibreMap = map
                     lastLoadedStyleUrl = styleUrl
                     map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
@@ -211,36 +263,48 @@ fun MapLibreMapView(
                 updateStopsOnStyle(style, stops)
                 updateUserAndConeOnStyle(style, userLat, userLng, azimuthDeg)
 
-                // Camera handling
+                // ---- Kamera ----
+                // Blok update ini terpanggil sangat sering (setiap data kompas), jadi kamera hanya
+                // digerakkan kalau memang ada yang berubah. Zoom pilihan pengguna dipertahankan.
+                val validStops = stops.filter { it.lat != 0.0 || it.lng != 0.0 }
+                val paddingKey = paddingPx.joinToString(",")
+                val boundsKey = validStops.joinToString("|") { "${it.id}:${it.lat},${it.lng}" } + "#" + paddingKey
+
                 if (followUser && userLat != null && userLng != null) {
-                    val builder = CameraPosition.Builder()
-                        .target(LatLng(userLat, userLng))
-                        .zoom(16.0)
-                    if (compassRotateMap) {
-                        builder.bearing(azimuthDeg.toDouble())
-                    } else {
-                        builder.bearing(0.0)
+                    val recenter = !camera.wasFollowing || cameraRecenterTrigger != camera.recenterTrigger
+                    val bearing = if (compassRotateMap) azimuthDeg.toDouble() else 0.0
+                    val changed = recenter ||
+                        camera.followLat.isNaN() ||
+                        distanceMeters(camera.followLat, camera.followLng, userLat, userLng) >= FOLLOW_MIN_MOVE_M ||
+                        bearingDelta(camera.followBearing, bearing) >= FOLLOW_MIN_BEARING_DEG ||
+                        camera.followPaddingKey != paddingKey
+                    if (changed) {
+                        camera.followLat = userLat
+                        camera.followLng = userLng
+                        camera.followBearing = bearing
+                        camera.followPaddingKey = paddingKey
+                        val position = CameraPosition.Builder()
+                            .target(LatLng(userLat, userLng))
+                            .zoom(if (recenter) FOLLOW_ZOOM else map.cameraPosition.zoom)
+                            .bearing(bearing)
+                            .padding(paddingPx[0], paddingPx[1], paddingPx[2], paddingPx[3])
+                            .build()
+                        map.animateCamera(CameraUpdateFactory.newCameraPosition(position), if (recenter) 400 else 350)
                     }
-                    map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), 350)
-                } else if (cameraRecenterTrigger != lastRecenterTrigger && userLat != null && userLng != null) {
-                    lastRecenterTrigger = cameraRecenterTrigger
-                    map.animateCamera(
-                        CameraUpdateFactory.newLatLngZoom(LatLng(userLat, userLng), 16.0),
-                        400
-                    )
-                } else if (!followUser) {
-                    val validStops = stops.filter { it.lat != 0.0 || it.lng != 0.0 }
-                    val key = validStops.joinToString("|") { "${it.id}:${it.lat},${it.lng}" }
-                    if (validStops.isNotEmpty() && key != lastBoundsKey) {
-                        lastBoundsKey = key
-                        if (validStops.size == 1) {
-                            val s = validStops.first()
-                            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(s.lat, s.lng), 14.5))
-                        } else {
-                            val boundsBuilder = LatLngBounds.Builder()
-                            validStops.forEach { boundsBuilder.include(LatLng(it.lat, it.lng)) }
-                            map.moveCamera(CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 110))
-                        }
+                    camera.wasFollowing = true
+                    camera.recenterTrigger = cameraRecenterTrigger
+                    // Tampilan sudah diatur oleh mode ikuti; jangan dibingkai ulang begitu mode ini
+                    // dimatikan oleh gestur pengguna.
+                    camera.boundsKey = boundsKey
+                } else {
+                    // Mode ikuti mati, atau GPS belum ada: bingkai semua destinasi + rute, tapi hanya
+                    // saat datanya berubah, supaya geseran/zoom pengguna tidak ditimpa.
+                    camera.wasFollowing = false
+                    camera.recenterTrigger = cameraRecenterTrigger
+                    camera.followLat = Double.NaN
+                    if (validStops.isNotEmpty() && boundsKey != camera.boundsKey) {
+                        camera.boundsKey = boundsKey
+                        fitStopsAndRoutes(map, validStops, parseRoutes(routes), paddingPx, boundsMarginPx)
                     }
                 }
             },
@@ -325,6 +389,56 @@ private fun parseRoutes(routes: List<MapRouteLine>): List<ParsedRoute> =
         val pts = GeoGeometryUtils.parsePolylineJson(route.encodedPolyline)
         if (pts.size >= 2) ParsedRoute(route, pts.map { Point.fromLngLat(it[1], it[0]) }) else null
     }
+
+/**
+ * Membingkai semua destinasi beserta garis rutenya (rute bisa memutar ke luar area destinasi),
+ * di dalam area yang tidak tertutup [paddingPx] ditambah [marginPx].
+ */
+private fun fitStopsAndRoutes(
+    map: MapLibreMap,
+    stops: List<ItineraryStop>,
+    routes: List<ParsedRoute>,
+    paddingPx: DoubleArray,
+    marginPx: Int
+) {
+    val points = stops.map { LatLng(it.lat, it.lng) } +
+        routes.flatMap { r -> r.points.map { LatLng(it.latitude(), it.longitude()) } }
+    val first = points.first()
+    val isSinglePoint = points.all { it.latitude == first.latitude && it.longitude == first.longitude }
+    if (isSinglePoint) {
+        val position = CameraPosition.Builder()
+            .target(first)
+            .zoom(14.5)
+            .bearing(0.0)
+            .padding(paddingPx[0], paddingPx[1], paddingPx[2], paddingPx[3])
+            .build()
+        map.moveCamera(CameraUpdateFactory.newCameraPosition(position))
+        return
+    }
+    val bounds = LatLngBounds.Builder().apply { points.forEach { include(it) } }.build()
+    map.moveCamera(
+        CameraUpdateFactory.newLatLngBounds(
+            bounds,
+            paddingPx[0].toInt() + marginPx,
+            paddingPx[1].toInt() + marginPx,
+            paddingPx[2].toInt() + marginPx,
+            paddingPx[3].toInt() + marginPx
+        )
+    )
+}
+
+private fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+    val result = FloatArray(1)
+    Location.distanceBetween(lat1, lng1, lat2, lng2, result)
+    return result[0]
+}
+
+/** Selisih sudut terkecil (0–180°); NaN dianggap berbeda jauh. */
+private fun bearingDelta(from: Double, to: Double): Double {
+    if (from.isNaN()) return 180.0
+    val d = abs(from - to) % 360.0
+    return if (d > 180.0) 360.0 - d else d
+}
 
 /** Menggambar rute; [fraction] < 1 hanya menampilkan bagian awal tiap garis (untuk animasi). */
 private fun setRoutesOnStyle(style: Style, routes: List<ParsedRoute>, fraction: Float) {

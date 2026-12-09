@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,12 +77,21 @@ fun MapPreviewTab(
     // Stop tanpa koordinat (0,0) tidak digambar di peta; kalau semuanya begitu, peta hanya menampilkan dunia.
     val hasMappableStops = stopsToDisplay.any { it.lat != 0.0 || it.lng != 0.0 }
 
+    // Tinggi chip hari (atas) dan kartu destinasi (bawah), supaya peta membingkai rute di
+    // area yang tidak tertutup keduanya.
+    val density = LocalDensity.current
+    var topOverlayPx by remember { mutableIntStateOf(0) }
+    var bottomOverlayPx by remember { mutableIntStateOf(0) }
+
     Box(modifier = Modifier.fillMaxSize()) {
         MapLibreMapView(
             stops = stopsToDisplay,
             routes = routesToDisplay,
             followUser = false,
             animateRouteDraw = ANIMATE_ROUTE_DRAW,
+            contentPadding = with(density) {
+                PaddingValues(top = topOverlayPx.toDp(), bottom = bottomOverlayPx.toDp())
+            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -89,6 +101,7 @@ fun MapPreviewTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
+                    .onSizeChanged { topOverlayPx = it.height }
             ) {
                 DayFilterChips(
                     totalDays = itinerary.totalDays,
@@ -155,6 +168,8 @@ fun MapPreviewTab(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    // Diukur sebelum padding, jadi jarak 16 dp di bawah kartu ikut terhitung.
+                    .onSizeChanged { bottomOverlayPx = it.height }
                     .padding(horizontal = 24.dp, vertical = 16.dp)
             ) {
                 Row(
