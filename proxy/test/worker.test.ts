@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AuthError } from '../src/auth.ts';
-import { CHAT_GEMINI_TIMING, LONG_GEMINI_TIMING, timingForRequestKind } from '../src/gemini.ts';
+import {
+  buildModelCascade,
+  CHAT_GEMINI_TIMING,
+  DATABYTE_GATEWAY_URL,
+  DEFAULT_GEMINI_MODELS,
+  LONG_GEMINI_TIMING,
+  timingForRequestKind,
+} from '../src/gemini.ts';
 import { createHandler } from '../src/index.ts';
 import type { WorkerEnv } from '../src/types.ts';
 
@@ -370,4 +377,231 @@ test('AuthError from verifier maps to HTTP 401', async () => {
     baseEnv
   );
   assert.equal(res.status, 401);
+});
+
+test('buildModelCascade accepts DataByte provider/model IDs and rejects invalid ones', () => {
+  assert.deepEqual(
+    buildModelCascade('openai/gpt-6-luna', [
+      'anthropic/claude-haiku-5.5',
+      'deepseek/deepseek-v4.1-flash-1017:cloudflare',
+      '../bad',
+      'a/b/c',
+      '.leading-dot',
+    ]),
+    [
+      'openai/gpt-6-luna',
+      'anthropic/claude-haiku-5.5',
+      'deepseek/deepseek-v4.1-flash-1017:cloudflare',
+    ]
+  );
+
+  assert.deepEqual(buildModelCascade('../bad', ['a/b/c']), [...DEFAULT_GEMINI_MODELS]);
+});
+
+test('POST /gemini routes provider/model to DataByte AI Gateway and translates Gemini <-> OpenAI', async () => {
+  const captured: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = [];
+  const mockFetch: typeof fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    captured.push({ url: String(input), headers, body });
+    return new Response(
+      JSON.stringify({
+        choices: [
+          {
+            message: { role: 'assistant', content: '{"replyText":"Halo dari DataByte!"}' },
+            finish_reason: 'stop',
+          },
+        ],
+        usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const envWithDatabyte: WorkerEnv = {
+    ...baseEnv,
+    DATABYTE_API_KEY: 'sk-db-test-secret',
+  };
+
+  const handler = createHandler({
+    verifyToken: async () => ({ uid: 'user-123' }),
+    fetcher: mockFetch,
+  });
+
+  const chatRes = await handler(
+    new Request('https://proxy.test/gemini', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fake', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai/gpt-6-luna',
+        requestKind: 'chat',
+        payload: {
+          systemInstruction: { parts: [{ text: 'Kamu asisten Cabs.' }] },
+          contents: [
+            { role: 'user', parts: [{ text: 'Mau ke Malang' }] },
+            { role: 'model', parts: [{ text: 'Berapa hari?' }] },
+            { role: 'user', parts: [{ text: '2 hari' }] },
+          ],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.7 },
+        },
+      }),
+    }),
+    envWithDatabyte
+  );
+
+  assert.equal(chatRes.status, 200);
+  assert.equal(chatRes.headers.get('X-Cabs-Gemini-Model'), 'openai/gpt-6-luna');
+  assert.equal(chatRes.headers.get('X-Cabs-Provider'), 'databyte');
+  const chatJson = (await chatRes.json()) as {
+    candidates: Array<{ content: { parts: Array<{ text: string }> } }>;
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+  };
+  assert.equal(chatJson.candidates[0].content.parts[0].text, '{"replyText":"Halo dari DataByte!"}');
+  assert.equal(chatJson.usageMetadata?.totalTokenCount, 150);
+
+  assert.equal(captured[0].url, DATABYTE_GATEWAY_URL);
+  assert.equal(captured[0].headers.get('Authorization'), 'Bearer sk-db-test-secret');
+  assert.equal(captured[0].headers.get('x-databyte-billing'), 'gateway');
+  assert.equal(captured[0].body.model, 'openai/gpt-6-luna');
+  assert.equal(captured[0].body.max_tokens, 2048);
+  assert.equal(captured[0].body.temperature, 0.7);
+  assert.equal(captured[0].body.stream, false);
+  assert.equal('response_format' in captured[0].body, false);
+  assert.deepEqual(captured[0].body.messages, [
+    { role: 'system', content: 'Kamu asisten Cabs.' },
+    { role: 'user', content: 'Mau ke Malang' },
+    { role: 'assistant', content: 'Berapa hari?' },
+    { role: 'user', content: '2 hari' },
+  ]);
+
+  // Itinerary / long request should use 6144 max_tokens
+  const longRes = await handler(
+    new Request('https://proxy.test/gemini', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fake', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai/gpt-6-luna',
+        requestKind: 'itinerary',
+        payload: { contents: [{ role: 'user', parts: [{ text: 'Buat itinerary' }] }] },
+      }),
+    }),
+    envWithDatabyte
+  );
+  assert.equal(longRes.status, 200);
+  assert.equal(captured[1].body.max_tokens, 6144);
+});
+
+test('POST /gemini cascades across DataByte models on 429, 403, and empty content', async () => {
+  const modelsTried: string[] = [];
+  const mockFetch: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { model: string };
+    modelsTried.push(body.model);
+
+    if (body.model === 'openai/gpt-6-luna') {
+      return new Response(JSON.stringify({ error: { message: 'rate limit' } }), { status: 429 });
+    }
+    if (body.model === 'anthropic/claude-haiku-5.5') {
+      return new Response(JSON.stringify({ choices: [{ message: { content: '   ' } }] }), {
+        status: 200,
+      });
+    }
+    if (body.model === 'qwen/qwen3.8-flash') {
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ error: { message: 'unexpected' } }), { status: 500 });
+  };
+
+  const handler = createHandler({
+    verifyToken: async () => ({ uid: 'user-123' }),
+    fetcher: mockFetch,
+  });
+
+  const res = await handler(
+    new Request('https://proxy.test/gemini', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fake', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai/gpt-6-luna',
+        fallbackModels: ['anthropic/claude-haiku-5.5', 'qwen/qwen3.8-flash'],
+        payload: { contents: [{ role: 'user', parts: [{ text: 'Halo' }] }] },
+      }),
+    }),
+    { ...baseEnv, DATABYTE_API_KEY: 'sk-db-test' }
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('X-Cabs-Gemini-Model'), 'qwen/qwen3.8-flash');
+  assert.deepEqual(modelsTried, [
+    'openai/gpt-6-luna',
+    'anthropic/claude-haiku-5.5',
+    'qwen/qwen3.8-flash',
+  ]);
+});
+
+test('POST /gemini falls back from DataByte 402 spend limit to Google Gemini model', async () => {
+  const urls: string[] = [];
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    urls.push(url);
+    if (url === DATABYTE_GATEWAY_URL) {
+      return new Response(JSON.stringify({ error: { message: 'key_spend_limit_exceeded' } }), {
+        status: 402,
+      });
+    }
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"from":"gemini"}' }] } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const handler = createHandler({
+    verifyToken: async () => ({ uid: 'user-123' }),
+    fetcher: mockFetch,
+  });
+
+  const res = await handler(
+    new Request('https://proxy.test/gemini', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fake', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai/gpt-6-luna',
+        fallbackModels: ['anthropic/claude-haiku-5.5', 'gemini-3.5-flash-lite'],
+        payload: { contents: [{ role: 'user', parts: [{ text: 'Halo' }] }] },
+      }),
+    }),
+    { ...baseEnv, DATABYTE_API_KEY: 'sk-db-test' }
+  );
+
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('X-Cabs-Gemini-Model'), 'gemini-3.5-flash-lite');
+  assert.equal(res.headers.get('X-Cabs-Provider'), 'gemini');
+  // 402 blocks remaining DataByte models, so anthropic/claude-haiku-5.5 is skipped.
+  assert.equal(urls.length, 2);
+  assert.equal(urls[0], DATABYTE_GATEWAY_URL);
+  assert.ok(urls[1].includes('generativelanguage.googleapis.com'));
+});
+
+test('POST /gemini returns 503 when pure DataByte request is missing DATABYTE_API_KEY', async () => {
+  const handler = createHandler({
+    verifyToken: async () => ({ uid: 'user-123' }),
+  });
+
+  const res = await handler(
+    new Request('https://proxy.test/gemini', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer fake', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'openai/gpt-6-luna',
+        payload: { contents: [{ role: 'user', parts: [{ text: 'Halo' }] }] },
+      }),
+    }),
+    baseEnv
+  );
+
+  assert.equal(res.status, 503);
+  const json = (await res.json()) as { error: { message: string } };
+  assert.ok(json.error.message.includes('DATABYTE_API_KEY'));
 });
