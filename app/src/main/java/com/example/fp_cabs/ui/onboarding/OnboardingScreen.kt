@@ -271,7 +271,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             position = position,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
-                .padding(top = 24.dp, bottom = 28.dp)
+                .padding(top = 48.dp, bottom = 104.dp)
         )
     }
 }
