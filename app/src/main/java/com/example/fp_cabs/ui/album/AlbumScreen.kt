@@ -17,6 +17,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -116,13 +135,10 @@ fun AlbumScreen(
     val finished = uiState.finishedItineraries
     val ongoing = saved.filter { it.status == ItineraryStatus.IN_PROGRESS }
     val planned = saved.filter { it.status != ItineraryStatus.IN_PROGRESS }
-    val visiblePlans = when (filter) {
-        AlbumFilter.ALL -> saved
-        AlbumFilter.PLANNED -> planned
-        AlbumFilter.ONGOING -> ongoing
-        AlbumFilter.FINISHED -> emptyList()
-    }
-    val showPlans = filter != AlbumFilter.FINISHED
+    // Perjalanan yang sedang berjalan disorot sendiri di paling atas, jadi tidak diulang di strip.
+    val showOngoing = (filter == AlbumFilter.ALL || filter == AlbumFilter.ONGOING) && ongoing.isNotEmpty()
+    val visiblePlans = planned
+    val showPlans = filter == AlbumFilter.ALL || filter == AlbumFilter.PLANNED
     val showMemories = filter == AlbumFilter.ALL || filter == AlbumFilter.FINISHED
 
     // Galat dari ViewModel (gagal memuat/menghapus).
@@ -191,9 +207,21 @@ fun AlbumScreen(
                 }
             }
 
+            if (showOngoing) {
+                items(ongoing, key = { "ongoing-" + it.id }) { item ->
+                    OngoingTripCard(
+                        itinerary = item,
+                        onResume = { onStartOrResumeTrip(item.id) },
+                        onPreview = { onOpenPreview(item.id) },
+                        onDelete = { itineraryToDelete = item },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+
             if (showPlans) item(key = "plans") {
                 SectionLabel(
-                    text = if (filter == AlbumFilter.ONGOING) "Sedang berjalan" else "Rencana",
+                    text = "Rencana",
                     modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 10.dp)
                 )
                 PlanStrip(
@@ -586,8 +614,16 @@ private fun PlanTile(
 
 private val MemoryCardWidth = 280.dp
 private val MemoryCardHeight = 352.dp
-private const val NoSourcePhoto = -1L
 
+/** Rotasi & geser tiap lembar foto saat tumpukan terbuka penuh (indeks 0 = paling atas). */
+private val StackRotations = listOf(-3f, 6f, -9f)
+private val StackShiftX = listOf(0.dp, 22.dp, (-20).dp)
+private val StackShiftY = listOf(0.dp, (-10).dp, 8.dp)
+
+/**
+ * Carousel kenangan: halaman pertama peta rute, halaman kedua album foto berupa tumpukan lembar foto.
+ * Tumpukan itu terbuka (lembar-lembarnya menyebar dan miring) mengikuti jari saat carousel digeser.
+ */
 @Composable
 private fun TripMemorySection(
     itinerary: Itinerary,
@@ -595,112 +631,57 @@ private fun TripMemorySection(
     onOpenRecap: () -> Unit,
     onDelete: () -> Unit
 ) {
-    // Kartu yang diketuk menjadi sampul Recap. Header dan kartu "Lihat recap" memakai kartu pertama.
-    // Disimpan saveable supaya saat Back dari Recap sampul kembali ke kartu yang sama.
-    var sourcePhotoId by rememberSaveable(itinerary.id) { mutableLongStateOf(NoSourcePhoto) }
     val heroKey = SharedKeys.recapHero(itinerary.id)
-    val openFromFirst = {
-        sourcePhotoId = NoSourcePhoto
-        onOpenRecap()
-    }
+    val pageCount = if (photos.isEmpty()) 1 else 2
+    val pagerState = rememberPagerState(pageCount = { pageCount })
+    val photoTotal = maxOf(itinerary.photoCount, photos.size)
 
     Column(modifier = Modifier.padding(top = 24.dp)) {
-        TripMemoryHeader(itinerary = itinerary, onOpenRecap = openFromFirst, onDelete = onDelete)
+        TripMemoryHeader(itinerary = itinerary, onOpenRecap = onOpenRecap, onDelete = onDelete)
         Spacer(modifier = Modifier.height(12.dp))
-        val listState = rememberLazyListState()
-        LazyRow(
-            state = listState,
-            flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start),
-            contentPadding = PaddingValues(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Halaman pertama selalu peta rute, lalu foto-foto perjalanan.
-            item(key = "route") {
-                RouteThumbnail(
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(start = 24.dp, end = if (pageCount > 1) 56.dp else 24.dp),
+            pageSpacing = 12.dp,
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(MemoryCardHeight)
+        ) { page ->
+            // 0 saat halaman ini tepat di posisi, 1 saat sudah tergeser satu halaman penuh.
+            val distance = {
+                abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+            }
+            if (page == 0) {
+                MemoryMapPage(
                     itinerary = itinerary,
-                    modifier = Modifier
-                        // Tanpa foto, peta inilah yang menjadi sampul Recap.
-                        .sharedContainer(if (photos.isEmpty()) heroKey else null, MaterialTheme.shapes.large)
-                        .width(MemoryCardWidth)
-                        .height(MemoryCardHeight)
-                        .clip(MaterialTheme.shapes.large)
-                        .clickable(onClickLabel = "Buka recap", onClick = openFromFirst)
+                    sharedKey = if (photos.isEmpty()) heroKey else null,
+                    photoTotal = photoTotal,
+                    distance = distance,
+                    onClick = onOpenRecap
+                )
+            } else {
+                MemoryPhotoStack(
+                    photos = photos,
+                    photoTotal = photoTotal,
+                    heroKey = heroKey,
+                    reveal = { 1f - distance() },
+                    onClick = onOpenRecap
                 )
             }
-            if (photos.isNotEmpty()) {
-                itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
-                    val isSource = photo.id == sourcePhotoId || (sourcePhotoId == NoSourcePhoto && index == 0)
-                    MemoryPhotoCard(
-                        photo = photo,
-                        sharedKey = if (isSource) heroKey else null,
-                        onClick = {
-                            sourcePhotoId = photo.id
-                            onOpenRecap()
-                        }
-                    )
-                }
-            }
-            item(key = "recap") {
-                val pressRecap = remember { MutableInteractionSource() }
-                Surface(
-                    interactionSource = pressRecap,
-                    onClick = openFromFirst,
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.pressScale(pressRecap)
-                        .width(120.dp)
-                        .height(MemoryCardHeight)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (itinerary.photoCount > photos.size && photos.isNotEmpty()) {
-                                "Lihat semua ${itinerary.photoCount} foto"
-                            } else {
-                                "Lihat recap"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
         }
-        // Titik indikator: peta + tiap foto (kartu "Lihat recap" tidak dihitung).
-        val pageCount = 1 + photos.size
         if (pageCount > 1) {
-            val current by remember(pageCount) {
-                derivedStateOf { listState.firstVisibleItemIndex.coerceAtMost(pageCount - 1) }
-            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp)
-                    .semantics { contentDescription = "Kartu ${current + 1} dari $pageCount" },
+                    .semantics { contentDescription = "Halaman ${pagerState.currentPage + 1} dari $pageCount" },
             ) {
                 Spacer(Modifier.weight(1f))
                 repeat(pageCount) { i ->
-                    val selected = i == current
+                    val selected = i == pagerState.currentPage
                     val width by animateDpAsState(if (selected) 18.dp else 6.dp, label = "memory_dot")
                     Box(
                         modifier = Modifier
@@ -714,6 +695,372 @@ private fun TripMemorySection(
                 }
                 Spacer(Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/** Peta rute; sedikit mengecil dan meredup saat digeser menjauh, petunjuk jumlah foto ikut memudar. */
+@Composable
+private fun MemoryMapPage(
+    itinerary: Itinerary,
+    sharedKey: String?,
+    photoTotal: Int,
+    distance: () -> Float,
+    onClick: () -> Unit
+) {
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val d = distance()
+                scaleX = lerp(1f, 0.9f, d)
+                scaleY = lerp(1f, 0.9f, d)
+                alpha = lerp(1f, 0.55f, d)
+            }
+            .sharedContainer(sharedKey, MaterialTheme.shapes.large)
+            .pressScale(press, pressedScale = 0.97f)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(
+                interactionSource = press,
+                indication = LocalIndication.current,
+                onClickLabel = "Buka recap",
+                onClick = onClick
+            )
+    ) {
+        RouteThumbnail(itinerary = itinerary, modifier = Modifier.fillMaxSize())
+        if (photoTotal > 0) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .graphicsLayer {
+                        val d = distance()
+                        alpha = 1f - d
+                        translationX = d * 24.dp.toPx()
+                    }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "$photoTotal foto",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Album foto berupa tumpukan lembar foto bertepi (seperti cetakan). [reveal] 0 → tumpukan rapat
+ * dan tegak; 1 → lembar-lembarnya menyebar dan miring, dengan label tempat muncul di lembar teratas.
+ */
+@Composable
+private fun MemoryPhotoStack(
+    photos: List<TripPhotoEntity>,
+    photoTotal: Int,
+    heroKey: String,
+    reveal: () -> Float,
+    onClick: () -> Unit
+) {
+    val stack = photos.take(3)
+    val press = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .pressScale(press, pressedScale = 0.97f)
+            .clickable(
+                interactionSource = press,
+                indication = null,
+                onClickLabel = "Buka recap",
+                onClick = onClick
+            )
+    ) {
+        // Lembar paling bawah digambar lebih dulu.
+        for (i in stack.indices.reversed()) {
+            val photo = stack[i]
+            val isTop = i == 0
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = if (isTop) 8.dp else 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.84f)
+                    .fillMaxHeight(0.86f)
+                    .graphicsLayer {
+                        // Melambat di ujung supaya lembar "mendarat" saat halaman berhenti.
+                        val r = FastOutSlowInEasing.transform(reveal())
+                        rotationZ = StackRotations[i] * r
+                        translationX = StackShiftX[i].toPx() * r
+                        translationY = StackShiftY[i].toPx() * r
+                        val rest = if (isTop) 1f else 0.94f
+                        scaleX = lerp(0.9f, rest, r)
+                        scaleY = lerp(0.9f, rest, r)
+                    }
+                    .then(if (isTop) Modifier.sharedContainer(heroKey, MaterialTheme.shapes.medium) else Modifier)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(6.dp)
+                        .clip(MaterialTheme.shapes.small)
+                ) {
+                    AsyncImage(
+                        model = File(photo.filePath),
+                        contentDescription = photo.stopName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (isTop) {
+                        StackTopLabel(photo = photo, photoTotal = photoTotal, reveal = reveal)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.StackTopLabel(photo: TripPhotoEntity, photoTotal: Int, reveal: () -> Float) {
+    val timeStr = remember(photo.takenAt) {
+        SimpleDateFormat("EEE, HH.mm", Locale.forLanguageTag("id")).format(Date(photo.takenAt))
+    }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(10.dp)
+            .graphicsLayer { alpha = reveal() }
+    ) {
+        Text(
+            text = "$photoTotal foto",
+            style = MaterialTheme.typography.labelSmall,
+            color = OnPhoto,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+    Column(
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .graphicsLayer {
+                val r = reveal()
+                alpha = r
+                translationY = (1f - r) * 16.dp.toPx()
+            }
+            .background(
+                Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)))
+            )
+            .padding(start = 14.dp, end = 14.dp, top = 32.dp, bottom = 14.dp)
+    ) {
+        Text(
+            text = photo.stopName,
+            style = MaterialTheme.typography.titleMedium,
+            color = OnPhoto,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "Hari ${photo.dayNumber} · $timeStr",
+            style = MaterialTheme.typography.bodySmall,
+            color = OnPhoto.copy(alpha = 0.85f),
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Perjalanan yang sedang berjalan
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Sorotan perjalanan yang sedang berjalan, di paling atas Album: kotak lebar bergambar rute dengan
+ * judul di atas gradasi (seperti sampul Rangkuman), titik "live" berdenyut, dan progres tempat.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun OngoingTripCard(
+    itinerary: Itinerary,
+    onResume: () -> Unit,
+    onPreview: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val total = itinerary.stops.size
+    val resolved = itinerary.stops.count { it.status == StopStatus.DONE || it.status == StopStatus.SKIPPED }
+    val target = if (total == 0) 0f else resolved.toFloat() / total
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        progress.animateTo(target, tween(durationMillis = 900, delayMillis = 250, easing = FastOutSlowInEasing))
+    }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow)) }
+
+    val pulse = rememberInfiniteTransition(label = "live_pulse")
+    val pulseT by pulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "live_pulse_t"
+    )
+
+    val haptics = LocalHapticFeedback.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    val press = remember { MutableInteractionSource() }
+    val primary = MaterialTheme.colorScheme.primary
+    val meta = buildList {
+        if (itinerary.totalDays > 1) add("Hari ${itinerary.currentDayNumber} dari ${itinerary.totalDays}")
+        if (total > 0) add("$resolved/$total tempat selesai")
+    }.joinToString(" · ")
+
+    Box(
+        modifier = modifier
+            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp)
+            .graphicsLayer {
+                val a = appear.value
+                alpha = a.coerceIn(0f, 1f)
+                translationY = (1f - a) * 24.dp.toPx()
+                scaleX = lerp(0.96f, 1f, a)
+                scaleY = lerp(0.96f, 1f, a)
+            }
+            .pressScale(press, pressedScale = 0.98f)
+            .fillMaxWidth()
+            .height(200.dp)
+            .clip(MaterialTheme.shapes.large)
+            .combinedClickable(
+                interactionSource = press,
+                indication = LocalIndication.current,
+                onClickLabel = "Lanjutkan perjalanan",
+                onLongClickLabel = "Opsi untuk ${itinerary.title}",
+                onClick = onResume,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menuExpanded = true
+                }
+            )
+    ) {
+        RouteThumbnail(itinerary = itinerary, modifier = Modifier.fillMaxSize())
+
+        // Pil "Sedang berjalan" dengan titik yang berdenyut.
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .drawBehind {
+                            drawCircle(
+                                color = primary.copy(alpha = 0.45f * (1f - pulseT)),
+                                radius = size.minDimension / 2f * (1f + pulseT * 1.4f)
+                            )
+                            drawCircle(color = primary)
+                        }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Sedang berjalan",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f)))
+                )
+                .padding(start = 16.dp, end = 12.dp, top = 40.dp, bottom = 14.dp)
+        ) {
+            Text(
+                text = itinerary.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = OnPhoto,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnPhoto.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(OnPhoto.copy(alpha = 0.3f))
+                            .drawBehind {
+                                drawRect(color = OnPhoto, size = size.copy(width = size.width * progress.value))
+                            }
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 10.dp, end = 14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Lanjutkan",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("Lihat & ubah") }, onClick = { menuExpanded = false; onPreview() })
+            DropdownMenuItem(
+                text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                onClick = { menuExpanded = false; onDelete() }
+            )
         }
     }
 }

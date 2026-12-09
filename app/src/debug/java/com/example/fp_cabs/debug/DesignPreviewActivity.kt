@@ -282,8 +282,14 @@ private object SampleData {
 
     fun albumState(photos: List<TripPhotoEntity>): AlbumUiState {
         val plan = itinerary().apply { setId("plan") }
+        val ongoing = itinerary().apply {
+            setId("ongoing")
+            setTitle("Jajanan Pasar Surabaya")
+            setStatus("IN_PROGRESS")
+            setStops(tripStops())
+        }
         val trip = finishedTrip()
-        return AlbumUiState(listOf(plan), listOf(trip), mapOf("done" to photos.take(3)), false, null, trip, photos, 0)
+        return AlbumUiState(listOf(ongoing, plan), listOf(trip), mapOf("done" to photos.take(3)), false, null, trip, photos, 0)
     }
 
     fun emptyAlbum() = AlbumUiState(emptyList(), emptyList(), emptyMap(), false, null, null, emptyList(), 0)
