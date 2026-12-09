@@ -2,12 +2,15 @@ package com.example.fp_cabs.ui.chat
 
 import com.example.fp_cabs.ui.components.popIn
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,11 +30,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -63,12 +70,32 @@ fun FinalizeProgressOverlay(visible: Boolean, stageLabel: String?) {
     val cabsColors = LocalCabsColors.current
     val stages = ItineraryScheduler.Stage.values()
     val currentIndex = stages.indexOfFirst { it.label == stageLabel }.coerceAtLeast(0)
-    // Tahap aktif dihitung setengah jalan supaya bar selalu terlihat bergerak.
-    val progress by animateFloatAsState(
-        targetValue = (currentIndex + 0.75f) / StepTitles.size,
-        animationSpec = tween(600),
-        label = "finalize_progress"
+    // Bar tidak pernah diam: saat tahap berganti ia melompat mulus ke awal tahap itu, lalu terus
+    // merayap pelan (makin lama makin lambat) mendekati ujung tahap sampai tahap berikutnya tiba.
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(currentIndex) {
+        val segment = 1f / StepTitles.size
+        val stageStart = currentIndex * segment
+        progress.animateTo(
+            maxOf(progress.value, stageStart + segment * 0.15f),
+            tween(500, easing = FastOutSlowInEasing)
+        )
+        progress.animateTo(
+            stageStart + segment * 0.92f,
+            tween(45_000, easing = LinearOutSlowInEasing)
+        )
+    }
+    // Kilau yang berjalan di bagian bar yang sudah terisi.
+    val shimmer = rememberInfiniteTransition(label = "finalize_shimmer")
+    val sweep by shimmer.animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(tween(1_400, easing = LinearEasing)),
+        label = "finalize_sweep"
     )
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val fillColor = MaterialTheme.colorScheme.primary
+    val shineColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.45f)
 
     Box(
         modifier = Modifier
@@ -98,15 +125,10 @@ fun FinalizeProgressOverlay(visible: Boolean, stageLabel: String?) {
                 Box(
                     modifier = Modifier
                         .size(56.dp)
-                        .background(cabsColors.aiContainer, CircleShape),
+                        .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_spark),
-                        contentDescription = null,
-                        tint = cabsColors.aiAccent,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    CabsLogo(size = 30.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 Text(
                     text = "Menyusun itinerary-mu",
@@ -132,18 +154,31 @@ fun FinalizeProgressOverlay(visible: Boolean, stageLabel: String?) {
                     }
                 }
 
-                Box(
+                // Digambar di Canvas: nilai animasi dibaca saat menggambar saja (tanpa recomposition).
+                Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    )
+                    val radius = CornerRadius(size.height / 2f)
+                    drawRoundRect(color = trackColor, cornerRadius = radius)
+                    val fillWidth = size.width * progress.value
+                    if (fillWidth > 0f) {
+                        drawRoundRect(color = fillColor, size = Size(fillWidth, size.height), cornerRadius = radius)
+                        val band = size.width * 0.18f
+                        val x = size.width * sweep
+                        clipRect(right = fillWidth) {
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, shineColor, Color.Transparent),
+                                    startX = x - band,
+                                    endX = x + band
+                                ),
+                                size = Size(fillWidth, size.height),
+                                cornerRadius = radius
+                            )
+                        }
+                    }
                 }
 
                 Text(
@@ -189,21 +224,8 @@ private fun StepRow(title: String, state: StepState) {
                         .size(16.dp)
                         .popIn()
                 )
-                StepState.ACTIVE -> {
-                    val pulse = rememberInfiniteTransition(label = "step_pulse")
-                    val scale by pulse.animateFloat(
-                        initialValue = 0.8f,
-                        targetValue = 1.2f,
-                        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
-                        label = "step_pulse_scale"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .graphicsLayer { scaleX = scale; scaleY = scale }
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    )
-                }
+                // Tahap yang sedang berjalan memakai bintang berkelip yang sama dengan chat.
+                StepState.ACTIVE -> ThinkingSpark(size = 16.dp)
                 StepState.PENDING -> Box(
                     modifier = Modifier
                         .size(8.dp)

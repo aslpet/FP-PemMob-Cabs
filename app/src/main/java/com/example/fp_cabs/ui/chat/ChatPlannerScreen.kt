@@ -1,29 +1,39 @@
 package com.example.fp_cabs.ui.chat
 
-import com.example.fp_cabs.ui.components.pressScale
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,25 +52,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AddComment
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,38 +81,53 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
+import com.example.fp_cabs.ui.components.pressScale
 import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameMillis
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Id sapaan awal dari ChatPlannerViewModel.resetChat(). */
+private const val WELCOME_MESSAGE_ID = "msg_welcome"
+
+/**
+ * AI Planner bergaya aplikasi chat modern (pola Claude mobile): bilah atas minimal, balasan AI
+ * berupa teks polos selebar layar yang muncul kata demi kata, pesan pengguna dalam gelembung
+ * netral, dan kotak tulis berbentuk kartu (teks di atas, mikrofon & kirim di bawah).
+ * Seluruh layar memakai satu palet (teal).
+ */
 @Composable
 fun ChatPlannerScreen(
     uiState: ChatUiState,
@@ -113,7 +140,20 @@ fun ChatPlannerScreen(
     outerPadding: PaddingValues
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var inputText by remember { mutableStateOf("") }
+
+    // Menutup keyboard & melepas fokus kolom teks. Dipanggil di setiap aksi yang bukan mengetik,
+    // supaya keyboard tidak muncul sendiri (mis. saat "Buat itinerary" membuka layar tunggu).
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+    }
+    val sendFromOption: (String) -> Unit = { text ->
+        dismissKeyboard()
+        onSendMessage(text)
+    }
 
     // Input suara: memakai pengenal suara bawaan HP (bahasa Indonesia). Hasilnya masuk ke kolom
     // teks dulu supaya bisa dicek/diedit sebelum dikirim. Tidak perlu izin mikrofon di aplikasi ini.
@@ -152,6 +192,7 @@ fun ChatPlannerScreen(
     }
 
     val requestGpsStartPoint: () -> Unit = {
+        dismissKeyboard()
         val hasFine = ContextCompat.checkSelfPermission(
             context, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
@@ -170,14 +211,21 @@ fun ChatPlannerScreen(
     val isBusy = uiState.isAiThinking || uiState.isFinalizing
     val isLocating = uiState.isLocatingStartPoint
     val showFinalizeCard = uiState.isReadyToFinalize() && !uiState.isAiThinking
-    val itemCount = uiState.messages.size +
+    // Sapaan awal sudah diwakili layar sambutan, jadi tidak diulang di daftar obrolan
+    // (tetap ada di percakapan yang dikirim ke AI).
+    val visibleMessages = remember(uiState.messages) {
+        uiState.messages.withIndex().filter { it.value.id != WELCOME_MESSAGE_ID }
+    }
+    val itemCount = visibleMessages.size +
         (if (uiState.isAiThinking) 1 else 0) +
         (if (showFinalizeCard) 1 else 0)
 
+    // Pesan baru: gulir ke pesan terbaru (atau indikator berpikir). Item itu naik ke atas sejauh
+    // konten di bawahnya mengizinkan, jadi kartu "Buat itinerary" ikut terlihat tanpa memotong
+    // awal balasan yang panjang.
     LaunchedEffect(uiState.messages.size, uiState.isAiThinking, showFinalizeCard) {
-        if (itemCount > 0) {
-            listState.animateScrollToItem(itemCount - 1)
-        }
+        val target = visibleMessages.size - 1 + (if (uiState.isAiThinking) 1 else 0)
+        if (target >= 0) listState.animateScrollToItem(target)
     }
 
     val showJumpToLatest by remember { derivedStateOf { listState.canScrollForward } }
@@ -191,8 +239,9 @@ fun ChatPlannerScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             ChatTopBar(
-                uiState = uiState,
+                newChatEnabled = !uiState.isFinalizing,
                 onNewChatClick = {
+                    dismissKeyboard()
                     // Chat baru menghapus percakapan, jadi minta konfirmasi kalau sudah ada obrolan.
                     if (uiState.messages.size > 1) showResetDialog = true else onResetChat()
                 }
@@ -203,80 +252,96 @@ fun ChatPlannerScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                val aiBubbleMaxWidth = maxWidth * 0.85f
-                val userBubbleMaxWidth = maxWidth * 0.76f
+                val userBubbleMaxWidth = maxWidth * 0.8f
                 val lastIndex = uiState.messages.lastIndex
-                // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan gelembung chat.
+
+                // Keyboard terbuka (area chat menyempit): geser daftar sebesar penyempitannya, supaya
+                // pesan di bagian bawah ikut naik bersama keyboard alih-alih tertutup.
+                val viewportPx = constraints.maxHeight
+                var lastViewportPx by remember { mutableIntStateOf(viewportPx) }
+                LaunchedEffect(viewportPx) {
+                    val shrink = lastViewportPx - viewportPx
+                    lastViewportPx = viewportPx
+                    if (shrink > 0 && listState.layoutInfo.totalItemsCount > 0) {
+                        listState.scrollBy(shrink.toFloat())
+                    }
+                }
+                // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan pesan chat.
                 // ("Ubah dengan AI" juga diawali satu pesan AI, tapi itu ringkasan rencana, bukan sapaan.)
                 val isWelcomeOnly = uiState.messages.size == 1 &&
-                    uiState.messages[0].id == "msg_welcome" &&
+                    uiState.messages[0].id == WELCOME_MESSAGE_ID &&
                     !isBusy
 
-                if (isWelcomeOnly) {
-                    PlannerWelcome(
-                        prompts = uiState.quickReplies,
-                        showGpsOption = uiState.isSuggestGpsStartPoint() && uiState.startPointLabel == null,
-                        isLocating = isLocating,
-                        onPromptClick = onSendMessage,
-                        onGpsClick = requestGpsStartPoint
-                    )
-                } else LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(uiState.messages, key = { _, msg -> msg.id }) { index, msg ->
-                        if (msg.role == ChatMessage.Role.USER) {
-                            UserMessageBubble(text = msg.text, maxWidth = userBubbleMaxWidth)
-                        } else {
-                            // Pilihan jawaban hanya tampil di balasan AI terakhir.
-                            val isLatest = index == lastIndex && !isBusy && !isLocating
-                            val showGpsOption = isLatest &&
-                                uiState.isSuggestGpsStartPoint() &&
-                                uiState.startPointLabel == null
-                            // Kartu pertanyaan hanya untuk balasan AI terakhir yang belum dijawab.
-                            val showQuestions = index == lastIndex && msg.questions.isNotEmpty()
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                AiMessageBubble(
-                                    messageId = msg.id,
-                                    text = msg.text,
-                                    maxWidth = aiBubbleMaxWidth,
-                                    quickReplies = if (isLatest && !showQuestions) uiState.quickReplies else emptyList(),
-                                    showGpsOption = showGpsOption,
-                                    onQuickReply = onSendMessage,
-                                    onGpsOption = requestGpsStartPoint
-                                )
-                                if (showQuestions) {
-                                    AiQuestionCard(
-                                        messageId = msg.id,
-                                        questions = msg.questions,
-                                        enabled = !isBusy && !isLocating,
-                                        onSubmit = onSendMessage,
-                                        modifier = Modifier.staggeredAppear(key = "${msg.id}_questions", index = 1)
+                AnimatedContent(
+                    targetState = isWelcomeOnly,
+                    transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                    label = "welcome_or_chat"
+                ) { welcome ->
+                    if (welcome) {
+                        PlannerWelcome(
+                            prompts = uiState.quickReplies,
+                            showGpsOption = uiState.isSuggestGpsStartPoint() && uiState.startPointLabel == null,
+                            isLocating = isLocating,
+                            onPromptClick = sendFromOption,
+                            onGpsClick = requestGpsStartPoint
+                        )
+                    } else LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        items(visibleMessages, key = { it.value.id }) { (index, msg) ->
+                            Box(modifier = Modifier.animateItem(fadeInSpec = tween(260), placementSpec = spring(stiffness = 400f))) {
+                                if (msg.role == ChatMessage.Role.USER) {
+                                    UserMessage(text = msg.text, maxWidth = userBubbleMaxWidth)
+                                } else {
+                                    // Pilihan jawaban hanya tampil di balasan AI terakhir.
+                                    val isLatest = index == lastIndex && !isBusy && !isLocating
+                                    val showGpsOption = isLatest &&
+                                        uiState.isSuggestGpsStartPoint() &&
+                                        uiState.startPointLabel == null
+                                    val showQuestions = index == lastIndex && msg.questions.isNotEmpty()
+                                    AiMessage(
+                                        message = msg,
+                                        isLatest = index == lastIndex,
+                                        quickReplies = if (isLatest && !showQuestions) uiState.quickReplies else emptyList(),
+                                        showGpsOption = showGpsOption,
+                                        showQuestions = showQuestions,
+                                        questionsEnabled = !isBusy && !isLocating,
+                                        onQuickReply = sendFromOption,
+                                        onGpsOption = requestGpsStartPoint,
+                                        onExtrasShown = { scope.launch { listState.followBottom(anchorKey = msg.id) } }
                                     )
                                 }
                             }
                         }
-                    }
 
-                    if (uiState.isAiThinking) {
-                        item(key = "thinking") { TypingIndicator() }
-                    }
+                        if (uiState.isAiThinking) {
+                            item(key = "thinking") {
+                                // Tanpa animasi keluar: balasan AI langsung menempati posisinya, tidak bertumpuk.
+                                ThinkingIndicator(modifier = Modifier.animateItem(fadeInSpec = tween(220), fadeOutSpec = null))
+                            }
+                        }
 
-                    if (showFinalizeCard) {
-                        item(key = "finalize") {
-                            FinalizeCard(
-                                enabled = !isBusy,
-                                onClick = onFinalizeItinerary
-                            )
+                        if (showFinalizeCard) {
+                            item(key = "finalize") {
+                                FinalizeCard(
+                                    enabled = !isBusy,
+                                    onClick = {
+                                        dismissKeyboard()
+                                        onFinalizeItinerary()
+                                    },
+                                    modifier = Modifier.animateItem(fadeInSpec = tween(300))
+                                )
+                            }
                         }
                     }
                 }
 
                 // Dipanggil eksplisit: di dalam Column, overload ColumnScope.AnimatedVisibility ikut terpilih.
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = showJumpToLatest,
+                    visible = showJumpToLatest && !isWelcomeOnly,
                     enter = fadeIn() + scaleIn(),
                     exit = fadeOut() + scaleOut(),
                     modifier = Modifier
@@ -287,6 +352,7 @@ fun ChatPlannerScreen(
                         onClick = {
                             scope.launch {
                                 if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
+                                listState.revealBottom()
                             }
                         },
                         shape = CircleShape,
@@ -314,17 +380,21 @@ fun ChatPlannerScreen(
                 )
             }
 
-            ChatInputBar(
+            Composer(
                 value = inputText,
                 onValueChange = { inputText = it },
                 sendEnabled = inputText.isNotBlank() && !isBusy && !isLocating,
                 onSend = {
                     val toSend = inputText
                     inputText = ""
+                    dismissKeyboard()
                     onSendMessage(toSend)
                 },
                 onVoice = if (voiceAvailable && !isBusy) {
-                    { runCatching { voiceLauncher.launch(speechIntent) } }
+                    {
+                        dismissKeyboard()
+                        runCatching { voiceLauncher.launch(speechIntent) }
+                    }
                 } else null
             )
         }
@@ -353,157 +423,146 @@ fun ChatPlannerScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ChatTopBar(
-    uiState: ChatUiState,
-    onNewChatClick: () -> Unit
-) {
-    val cabsColors = LocalCabsColors.current
-    val isBusy = uiState.isAiThinking || uiState.isFinalizing || uiState.isLocatingStartPoint
-    val status = when {
-        uiState.isFinalizing -> uiState.finalizingStageLabel ?: "Menyusun itinerary…"
-        uiState.isAiThinking -> "Sedang berpikir…"
-        uiState.isLocatingStartPoint -> "Mencari lokasimu…"
-        else -> "Siap merencanakan perjalananmu"
-    }
+/** Gulir secukupnya supaya bagian bawah item terakhir terlihat (tanpa melompat ke atas item). */
+private suspend fun LazyListState.revealBottom() {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return
+    if (last.index != info.totalItemsCount - 1) return
+    val overflow = last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)
+    if (overflow > 0) animateScrollBy(overflow.toFloat(), tween(320, easing = FastOutSlowInEasing))
+}
 
-    // Figma: planner header — ubin spark AI, judul + status, tombol "+" untuk chat baru.
+/**
+ * Selama pilihan/kartu pertanyaan sebuah balasan sedang terbuka, gulir bingkai demi bingkai ke
+ * arah akhir daftar supaya isinya ikut naik mulus. Batasnya: awal balasan itu ([anchorKey]) tidak
+ * pernah terdorong melewati tepi atas, jadi balasan tetap terbaca dari kalimat pertama.
+ * (scrollBy otomatis berhenti di akhir konten, sehingga geser = min(sisa konten, posisi balasan).)
+ */
+private suspend fun LazyListState.followBottom(anchorKey: Any, durationMs: Long = 450) {
+    val start = withFrameMillis { it }
+    while (true) {
+        val now = withFrameMillis { it }
+        val anchor = layoutInfo.visibleItemsInfo.firstOrNull { it.key == anchorKey } ?: return
+        if (anchor.offset > 0 && canScrollForward) scrollBy(anchor.offset.toFloat())
+        if (now - start >= durationMs) return
+    }
+}
+
+/** Bilah atas minimal: logo Cabs di kiri, tombol chat baru di kanan. */
+@Composable
+private fun ChatTopBar(newChatEnabled: Boolean, onNewChatClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(cabsColors.aiContainer, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
+        CabsLogo(size = 28.dp, modifier = Modifier.semantics { contentDescription = "Cabs" })
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onNewChatClick, enabled = newChatEnabled) {
             Icon(
-                painter = painterResource(R.drawable.ic_spark),
-                contentDescription = null,
-                tint = cabsColors.aiAccent,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Cabs Planner",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isBusy) cabsColors.aiAccent else cabsColors.textMuted,
-                maxLines = 1
-            )
-        }
-        FilledIconButton(
-            onClick = onNewChatClick,
-            enabled = !uiState.isFinalizing,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ),
-            modifier = Modifier.size(40.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_plus),
+                imageVector = Icons.Rounded.AddComment,
                 contentDescription = "Chat baru",
-                modifier = Modifier.size(20.dp)
+                tint = MaterialTheme.colorScheme.onSurface
             )
         }
     }
 }
 
-// Figma: bubble bersudut 18 dengan satu sudut 6 dp ke arah pengirim.
-private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 6.dp, bottomStart = 18.dp)
-private val AiBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp)
+/** Logo Cabs (vector hitam), diwarnai teal supaya satu palet dengan layar. */
+@Composable
+internal fun CabsLogo(size: Dp, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
+    Image(
+        painter = painterResource(R.drawable.ic_cabs_logo),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier.size(size)
+    )
+}
 
 @Composable
-private fun UserMessageBubble(text: String, maxWidth: Dp) {
+private fun UserMessage(text: String, maxWidth: Dp) {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
-            shape = UserBubbleShape,
-            color = MaterialTheme.colorScheme.primary,
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
             modifier = Modifier.widthIn(max = maxWidth)
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
         }
     }
 }
 
-/** Label "✦ Cabs" di atas isi bubble AI. */
+/**
+ * Balasan AI: teks polos selebar layar. Balasan yang baru datang dimunculkan kata demi kata
+ * (tinggi teks sudah final sejak awal, jadi daftar tidak bergoyang); pilihan jawaban dan kartu
+ * pertanyaan menyusul setelah teks selesai.
+ */
 @Composable
-private fun AiLabel() {
-    val aiAccent = LocalCabsColors.current.aiAccent
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(
-            painter = painterResource(R.drawable.ic_spark),
-            contentDescription = null,
-            tint = aiAccent,
-            modifier = Modifier.size(14.dp)
-        )
-        Text("Cabs", style = MaterialTheme.typography.labelMedium, color = aiAccent)
-    }
-}
-
-@Composable
-private fun AiMessageBubble(
-    messageId: String,
-    text: String,
-    maxWidth: Dp,
+private fun AiMessage(
+    message: ChatMessage,
+    isLatest: Boolean,
     quickReplies: List<String>,
     showGpsOption: Boolean,
+    showQuestions: Boolean,
+    questionsEnabled: Boolean,
     onQuickReply: (String) -> Unit,
-    onGpsOption: () -> Unit
+    onGpsOption: () -> Unit,
+    onExtrasShown: () -> Unit
 ) {
-    val hasOptions = showGpsOption || quickReplies.isNotEmpty()
+    // Hanya balasan terbaru yang baru saja tiba yang diketik ulang; riwayat langsung tampil.
+    val animate = remember(message.id) {
+        isLatest && System.currentTimeMillis() - message.timestamp < 5_000
+    }
+    var revealed by remember(message.id) { mutableStateOf(!animate) }
+    val hasExtras = showGpsOption || quickReplies.isNotEmpty() || showQuestions
+    val extrasVisible = revealed && hasExtras
+    // Saat pilihan balasan yang baru tiba mulai terbuka, gulir mengikutinya.
+    LaunchedEffect(extrasVisible) {
+        if (extrasVisible && animate) onExtrasShown()
+    }
 
-    Surface(
-        shape = AiBubbleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.widthIn(max = maxWidth)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StreamingText(
+            text = message.text,
+            animate = animate,
+            onDone = { revealed = true }
+        )
+        AnimatedVisibility(
+            visible = extrasVisible,
+            enter = fadeIn(tween(240)) + expandVertically(tween(260, easing = FastOutSlowInEasing))
         ) {
-            AiLabel()
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (hasOptions) {
-                Spacer(modifier = Modifier.size(2.dp))
-                // Pilihan jawaban muncul satu per satu, sekali saja per pesan.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val offset = if (showGpsOption) 1 else 0
                 if (showGpsOption) {
                     SuggestionOption(
                         text = "Gunakan lokasi GPS saya",
-                        leadingIcon = Icons.Rounded.LocationOn,
+                        leadingIcon = Icons.Rounded.MyLocation,
                         emphasized = true,
                         onClick = onGpsOption,
-                        modifier = Modifier.staggeredAppear(key = "${messageId}_gps", index = 0)
+                        modifier = Modifier.staggeredAppear(key = "${message.id}_gps", index = 0)
                     )
                 }
                 quickReplies.forEachIndexed { i, reply ->
                     SuggestionOption(
                         text = reply,
                         onClick = { onQuickReply(reply) },
-                        modifier = Modifier.staggeredAppear(key = "${messageId}_qr_$i", index = i + offset)
+                        modifier = Modifier.staggeredAppear(key = "${message.id}_qr_$i", index = i + offset)
+                    )
+                }
+                if (showQuestions) {
+                    AiQuestionCard(
+                        messageId = message.id,
+                        questions = message.questions,
+                        enabled = questionsEnabled,
+                        onSubmit = onQuickReply,
+                        modifier = Modifier.staggeredAppear(key = "${message.id}_questions", index = 0)
                     )
                 }
             }
@@ -511,127 +570,225 @@ private fun AiMessageBubble(
     }
 }
 
+/**
+ * Teks yang "diketik" kata demi kata. Seluruh teks sudah ikut diukur dari awal (bagian yang belum
+ * muncul dibuat transparan), sehingga tinggi pesan tidak berubah dan daftar tidak meloncat.
+ * Beberapa kata di ujung dibuat memudar supaya kemunculannya halus.
+ */
+@Composable
+private fun StreamingText(text: String, animate: Boolean, onDone: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurface
+    var shown by remember(text) { mutableIntStateOf(if (animate) 0 else text.length) }
+    LaunchedEffect(text) {
+        if (!animate) return@LaunchedEffect
+        // Batas kata (spasi/baris baru). Durasi total 0,5–1,8 detik, tergantung panjang teks.
+        val stops = buildList {
+            text.forEachIndexed { i, c -> if (c == ' ' || c == '\n') add(i) }
+            add(text.length)
+        }
+        val totalMs = (text.length * 7L).coerceIn(500L, 1_800L)
+        val stepMs = (totalMs / stops.size).coerceAtLeast(8L)
+        for (stop in stops) {
+            shown = stop
+            delay(stepMs)
+        }
+        shown = text.length
+        onDone()
+    }
+    val fadeLen = 24
+    val styled = remember(text, shown) {
+        buildAnnotatedString {
+            // Setelah selesai, seluruh teks pekat; ekor pudar hanya selama teks masih mengalir.
+            val solidEnd = if (shown >= text.length) text.length else (shown - fadeLen).coerceAtLeast(0)
+            withStyle(SpanStyle(color = color)) { append(text.substring(0, solidEnd)) }
+            withStyle(SpanStyle(color = color.copy(alpha = 0.45f))) { append(text.substring(solidEnd, shown)) }
+            withStyle(SpanStyle(color = Color.Transparent)) { append(text.substring(shown)) }
+        }
+    }
+    Text(
+        text = styled,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = text }
+    )
+}
+
 @Composable
 private fun SuggestionOption(
     text: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
-    emphasized: Boolean = false,
-    modifier: Modifier = Modifier
+    emphasized: Boolean = false
 ) {
-    val borderColor = if (emphasized) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        LocalCabsColors.current.outlineStrong
-    }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .dashedBorder(color = borderColor, cornerRadius = 12.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun TypingIndicator() {
-    val transition = rememberInfiniteTransition(label = "typing")
-    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
-
+    val press = remember { MutableInteractionSource() }
     Surface(
-        shape = AiBubbleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        interactionSource = press,
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (emphasized) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (emphasized) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline
+        ),
+        modifier = modifier
+            .pressScale(press)
+            .fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            repeat(3) { index ->
-                val alpha by transition.animateFloat(
-                    initialValue = 0.25f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(500),
-                        repeatMode = RepeatMode.Reverse,
-                        initialStartOffset = StartOffset(index * 160)
-                    ),
-                    label = "typingDot$index"
-                )
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .graphicsLayer { this.alpha = alpha }
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit) {
-    val cabsColors = LocalCabsColors.current
-
-    // Figma: ready card — kartu warna AI (indigo), karena isinya hasil AI.
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = cabsColors.aiContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (leadingIcon != null) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_spark),
+                    imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = cabsColors.aiAccent,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "Rencanamu siap disusun",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cabsColors.onAiContainer
                 )
             }
             Text(
-                text = "Cabs akan mengubah obrolan ini menjadi jadwal lengkap: urutan tempat, jam, dan rute di peta. Kamu masih bisa mengeditnya nanti.",
+                text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cabsColors.onAiContainer
+                color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
             )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = LocalCabsColors.current.textMuted,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+/** Kata kerja yang bergantian selama AI berpikir (selalu dimulai dari "Berpikir"). */
+private val ThinkingVerbs = listOf(
+    "Berpikir",
+    "Menimbang",
+    "Meracik rencana",
+    "Membuka peta",
+    "Merangkai rute",
+    "Mencicipi pilihan",
+    "Menjelajah ide",
+    "Mengintip kalender"
+)
+
+/**
+ * Indikator "AI sedang berpikir": bintang kecil yang berkelip, kata kerja yang berganti tiap
+ * beberapa detik dengan kilau berjalan, dan lama menunggu setelah beberapa detik, supaya
+ * pengguna tahu prosesnya masih berjalan, bukan macet.
+ */
+@Composable
+private fun ThinkingIndicator(modifier: Modifier = Modifier) {
+    val verbs = remember { listOf(ThinkingVerbs.first()) + ThinkingVerbs.drop(1).shuffled() }
+    var verbIndex by remember { mutableIntStateOf(0) }
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            seconds++
+            if (seconds % 3 == 0) verbIndex = (verbIndex + 1) % verbs.size
+        }
+    }
+
+    val transition = rememberInfiniteTransition(label = "thinking")
+    val sweep by transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(tween(1_600, easing = LinearEasing)),
+        label = "thinking_shimmer"
+    )
+    val accent = MaterialTheme.colorScheme.primary
+    val shine = MaterialTheme.colorScheme.background
+    val muted = LocalCabsColors.current.textMuted
+
+    Row(
+        modifier = modifier
+            .padding(vertical = 4.dp)
+            .clearAndSetSemantics { contentDescription = "AI sedang berpikir" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ThinkingSpark(size = 16.dp)
+        AnimatedContent(
+            targetState = verbs[verbIndex],
+            transitionSpec = {
+                (slideInVertically(tween(320)) { it / 2 } + fadeIn(tween(320))) togetherWith
+                    (slideOutVertically(tween(240)) { -it / 2 } + fadeOut(tween(200))) using
+                    SizeTransform(clip = false)
+            },
+            label = "thinking_verb"
+        ) { verb ->
+            Text(
+                text = "$verb…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = accent,
+                modifier = Modifier
+                    // Lapisan terpisah supaya pita kilau hanya mewarnai huruf (SrcAtop), bukan latar.
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val band = size.width * 0.35f
+                        val x = size.width * sweep
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(Color.Transparent, shine.copy(alpha = 0.6f), Color.Transparent),
+                                startX = x - band,
+                                endX = x + band
+                            ),
+                            blendMode = BlendMode.SrcAtop
+                        )
+                    }
+            )
+        }
+        if (seconds >= 3) {
+            Text(
+                text = "(${seconds} dtk)",
+                style = MaterialTheme.typography.bodySmall,
+                color = muted
+            )
+        }
+    }
+}
+
+@Composable
+private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Rencanamu siap disusun",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    text = "Urutan tempat, jam, dan rute di peta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+            }
             val press = remember { MutableInteractionSource() }
             Button(
                 interactionSource = press,
                 onClick = onClick,
                 enabled = enabled,
-                shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = cabsColors.aiAccent,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = Modifier.pressScale(press).heightIn(min = 40.dp)
             ) {
                 Text("Buat itinerary", style = MaterialTheme.typography.labelLarge)
@@ -700,8 +857,12 @@ private fun ErrorBanner(
     }
 }
 
+/**
+ * Kotak tulis berbentuk kartu: kolom teks multi-baris di atas, lalu baris tombol di bawah
+ * (mikrofon dan kirim bulat). Tombol kirim berubah warna saat ada teks.
+ */
 @Composable
-private fun ChatInputBar(
+private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
     sendEnabled: Boolean,
@@ -709,41 +870,34 @@ private fun ChatInputBar(
     /** null = HP tidak punya pengenal suara; tombol mikrofon tidak ditampilkan. */
     onVoice: (() -> Unit)? = null
 ) {
-    // Figma: input bar — pill surface 28 dp, teks mulai 18 dp, tombol kirim bulat 44 dp.
+    val cabsColors = LocalCabsColors.current
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        shadowElevation = 4.dp,
+        shadowElevation = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 8.dp)) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                maxLines = 4,
+                maxLines = 6,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp),
+                    .fillMaxWidth()
+                    .padding(end = 10.dp),
                 decorationBox = { inner ->
-                    Box(
-                        modifier = Modifier.heightIn(min = 44.dp).padding(vertical = 11.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
+                    Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isEmpty()) {
                             Text(
                                 "Ceritakan rencana perjalananmu…",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = LocalCabsColors.current.textMuted,
+                                color = cabsColors.textMuted,
                                 maxLines = 1
                             )
                         }
@@ -751,41 +905,48 @@ private fun ChatInputBar(
                     }
                 }
             )
-            // Kolom kosong: tombol mikrofon. Sudah ada teks: tombol kirim (pola aplikasi chat umumnya).
-            val showMic = onVoice != null && value.isBlank()
-            AnimatedContent(
-                targetState = showMic,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.8f)) togetherWith
-                        (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f))
-                },
-                label = "send_or_mic"
-            ) { mic ->
-                if (mic) {
-                    FilledIconButton(
-                        onClick = { onVoice?.invoke() },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier.size(44.dp)
-                    ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Spacer(Modifier.weight(1f))
+                if (onVoice != null) {
+                    IconButton(onClick = onVoice) {
                         Icon(
                             imageVector = Icons.Rounded.Mic,
                             contentDescription = "Bicara ke AI",
-                            modifier = Modifier.size(22.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                } else {
-                    FilledIconButton(
-                        onClick = onSend,
-                        enabled = sendEnabled,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier.size(44.dp)
-                    ) {
+                }
+                val container by animateColorAsState(
+                    if (sendEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    tween(180),
+                    label = "send_bg"
+                )
+                val content by animateColorAsState(
+                    if (sendEnabled) MaterialTheme.colorScheme.onPrimary else cabsColors.textMuted,
+                    tween(180),
+                    label = "send_fg"
+                )
+                val press = remember { MutableInteractionSource() }
+                Surface(
+                    interactionSource = press,
+                    onClick = onSend,
+                    enabled = sendEnabled,
+                    shape = CircleShape,
+                    color = container,
+                    contentColor = content,
+                    modifier = Modifier
+                        .pressScale(press)
+                        .size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_send),
+                            imageVector = Icons.Rounded.ArrowUpward,
                             contentDescription = "Kirim pesan",
                             modifier = Modifier.size(20.dp)
                         )
@@ -794,24 +955,4 @@ private fun ChatInputBar(
             }
         }
     }
-}
-
-/** Border putus-putus, dipakai untuk pilihan jawaban di dalam bubble AI. */
-private fun Modifier.dashedBorder(
-    color: Color,
-    cornerRadius: Dp,
-    strokeWidth: Dp = 1.dp
-): Modifier = drawBehind {
-    val stroke = Stroke(
-        width = strokeWidth.toPx(),
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f)
-    )
-    val inset = stroke.width / 2
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(inset, inset),
-        size = Size(size.width - stroke.width, size.height - stroke.width),
-        cornerRadius = CornerRadius(cornerRadius.toPx() - inset),
-        style = stroke
-    )
 }

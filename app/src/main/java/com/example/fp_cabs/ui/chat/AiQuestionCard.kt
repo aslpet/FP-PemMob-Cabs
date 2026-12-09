@@ -103,7 +103,7 @@ fun AiQuestionCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, cabs.aiAccent.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -120,7 +120,7 @@ fun AiQuestionCard(
                         val current = i == index
                         val answered = answerOf(i).isNotEmpty()
                         val bg by animateColorAsState(
-                            if (current) cabs.aiAccent else cabs.aiContainer, tween(200), label = "tab_bg"
+                            if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer, tween(200), label = "tab_bg"
                         )
                         Row(
                             modifier = Modifier
@@ -131,7 +131,7 @@ fun AiQuestionCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            val fg = if (current) MaterialTheme.colorScheme.surface else cabs.onAiContainer
+                            val fg = if (current) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
                             if (answered) Icon(Icons.Rounded.Check, contentDescription = "Sudah dijawab", tint = fg, modifier = Modifier.size(14.dp))
                             Text(q.header, style = MaterialTheme.typography.labelMedium, color = fg)
                         }
@@ -213,7 +213,7 @@ fun AiQuestionCard(
                 Button(
                     enabled = enabled,
                     onClick = { if (isLast) submit() else goTo(index + 1) },
-                    colors = ButtonDefaults.buttonColors(containerColor = cabs.aiAccent, contentColor = MaterialTheme.colorScheme.surface),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                     shape = MaterialTheme.shapes.small
                 ) {
                     Text(if (isLast) "Kirim jawaban" else "Lanjut", style = MaterialTheme.typography.labelLarge)
@@ -226,8 +226,8 @@ fun AiQuestionCard(
 @Composable
 private fun OptionRow(text: String, selected: Boolean, multiSelect: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val cabs = LocalCabsColors.current
-    val border by animateColorAsState(if (selected) cabs.aiAccent else cabs.outlineStrong.copy(alpha = 0.6f), tween(150), label = "opt_border")
-    val bg by animateColorAsState(if (selected) cabs.aiContainer else Color.Transparent, tween(150), label = "opt_bg")
+    val border by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else cabs.outlineStrong.copy(alpha = 0.6f), tween(150), label = "opt_border")
+    val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, tween(150), label = "opt_bg")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -245,16 +245,16 @@ private fun OptionRow(text: String, selected: Boolean, multiSelect: Boolean, ena
         Box(
             modifier = Modifier
                 .size(20.dp)
-                .background(if (selected) cabs.aiAccent else Color.Transparent, shape)
-                .border(1.5.dp, if (selected) cabs.aiAccent else cabs.outlineStrong, shape),
+                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+                .border(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else cabs.outlineStrong, shape),
             contentAlignment = Alignment.Center
         ) {
-            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(14.dp))
+            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
         }
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) cabs.onAiContainer else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
     }
@@ -268,7 +268,7 @@ private fun OtherField(value: String, onValueChange: (String) -> Unit, onDone: (
         onValueChange = onValueChange,
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        cursorBrush = SolidColor(cabs.aiAccent),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
         modifier = Modifier
@@ -279,7 +279,7 @@ private fun OtherField(value: String, onValueChange: (String) -> Unit, onDone: (
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, cabs.aiAccent, MaterialTheme.shapes.small)
+                    .border(1.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             ) {
                 if (value.isEmpty()) {

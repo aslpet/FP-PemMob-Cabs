@@ -301,7 +301,9 @@ public final class ChatPlannerViewModel extends ViewModel {
                     @Override
                     public void onSuccess(@NonNull Itinerary itinerary) {
                         itineraryRepository.setDraftItinerary(itinerary);
-                        publishState(false, false, null, null);
+                        // Obrolan sudah menjadi itinerary: Planner dikosongkan, siap untuk rencana
+                        // berikutnya saat pengguna kembali ke sini.
+                        resetChat();
                         navigateToPreviewEvent.setValue(new OneTimeEvent<>(itinerary.getId()));
                     }
 
