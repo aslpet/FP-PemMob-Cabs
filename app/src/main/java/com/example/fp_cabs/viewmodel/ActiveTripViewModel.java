@@ -269,6 +269,26 @@ public final class ActiveTripViewModel extends ViewModel {
         resolveCurrentStop(StopStatus.SKIPPED);
     }
 
+    /**
+     * Lewati satu tempat dari "Jadwal hari ini". Kalau tempat itu tujuan sekarang, sama dengan
+     * {@link #skipCurrentStop()}; kalau masih menunggu giliran, cukup ditandai dilewati sehingga
+     * nanti dilompati saat pindah ke tempat berikutnya.
+     */
+    public void skipStop(@NonNull String stopId) {
+        if (workingItinerary == null) return;
+        for (ItineraryStop stop : workingItinerary.getStops()) {
+            if (!stopId.equals(stop.getId())) continue;
+            if (StopStatus.ACTIVE.equals(stop.getStatus())) {
+                skipCurrentStop();
+            } else if (StopStatus.UPCOMING.equals(stop.getStatus())) {
+                stop.setStatus(StopStatus.SKIPPED);
+                persistWorkingItinerary();
+                publishState(false, false, false, null);
+            }
+            return;
+        }
+    }
+
     private void resolveCurrentStop(@NonNull String status) {
         if (workingItinerary == null) return;
         TripNavigationEngine.AdvanceOutcome outcome = engine.resolveActiveStopAndAdvance(

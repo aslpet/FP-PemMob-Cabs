@@ -26,6 +26,15 @@ public final class Formatters {
         return sign + "Rp" + format.format(Math.abs(amount));
     }
 
+    /** Untuk ruang sempit: 285000 → "Rp285.000", 1400000 → "Rp1,4 jt", 12500000 → "Rp12,5 jt". */
+    @NonNull
+    public static String rupiahCompact(long amount) {
+        if (Math.abs(amount) < 1_000_000) return rupiah(amount);
+        DecimalFormat format = new DecimalFormat("0.#", ID_SYMBOLS);
+        String sign = amount < 0 ? "-" : "";
+        return sign + "Rp" + format.format(Math.abs(amount) / 1_000_000.0) + " jt";
+    }
+
     /** 850 → "850 m", 3400 → "3,4 km", 152000 → "152 km". */
     @NonNull
     public static String distance(double meters) {

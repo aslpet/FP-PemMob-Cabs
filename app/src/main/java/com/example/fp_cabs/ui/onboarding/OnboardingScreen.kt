@@ -3,8 +3,6 @@ package com.example.fp_cabs.ui.onboarding
 import com.example.fp_cabs.ui.components.pressScale
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -47,6 +45,40 @@ import com.example.fp_cabs.R
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.ui.theme.MapIllustrationBackground
 import kotlinx.coroutines.launch
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private data class OnboardingPage(
     val title: String,
@@ -54,10 +86,19 @@ private data class OnboardingPage(
     val illustration: @Composable () -> Unit
 )
 
-/** Perkenalan singkat 3 halaman; hanya muncul sekali sebelum login pertama. Figma: 01 · Onboarding 1–3. */
+/**
+ * Perkenalan singkat 4 halaman; hanya muncul sekali sebelum login pertama.
+ * Pola carousel: ilustrasi digeser dengan parallax, titik indikator mengikuti jari secara kontinu,
+ * judul & isi muncul bergiliran dengan pegas, dan tombol "Lanjut" berubah menjadi "Mulai".
+ */
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val pages = listOf(
+        OnboardingPage(
+            title = "Halo, ini Cabs",
+            body = "Teman jalan-jalanmu: rencanakan lewat chat, lalu dipandu sampai tujuan.",
+            illustration = { WelcomeIllustration() }
+        ),
         OnboardingPage(
             title = "Ceritakan, Cabs yang menyusun",
             body = "Bilang saja mau ke mana dan ngapain. AI Cabs menyusun jadwal lengkap, dari tempat makan sampai jam berangkat.",
@@ -74,9 +115,22 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             illustration = { GuideIllustration() }
         )
     )
+    val context = LocalContext.current
+    val reduceMotion = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
-    val isLast = pagerState.currentPage == pages.lastIndex
+    val haptics = LocalHapticFeedback.current
+    // Halaman yang sedang "dipegang" jari, dipakai teks & tombol supaya berganti saat geser melewati setengah.
+    val page = pagerState.currentPage
+    val isLast = page == pages.lastIndex
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.drop(1).collect {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -94,10 +148,11 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterEnd
         ) {
+            val skipAlpha by animateFloatAsState(if (isLast) 0f else 1f, tween(200), label = "skip_alpha")
             TextButton(
                 onClick = onFinish,
                 enabled = !isLast,
-                modifier = Modifier.alpha(if (isLast) 0f else 1f)
+                modifier = Modifier.alpha(skipAlpha)
             ) {
                 Text(
                     "Lewati",
@@ -107,7 +162,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
         }
 
-        // Hanya ilustrasi yang digeser; teks & dots di bawah ikut halaman aktif.
+        // Hanya ilustrasi yang digeser (dengan parallax); teks & dots di bawah ikut halaman aktif.
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -117,32 +172,40 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(24.dp)
+                    .graphicsLayer {
+                        val offset = (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction
+                        val distance = abs(offset).coerceIn(0f, 1f)
+                        if (!reduceMotion) {
+                            // Ilustrasi bergerak lebih lambat dari jari dan sedikit mengecil saat menjauh.
+                            translationX = offset * size.width * 0.35f
+                            val scale = 1f - 0.12f * distance
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        alpha = 1f - 0.6f * distance
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 pages[index].illustration()
             }
         }
 
-        val page = pages[pagerState.currentPage]
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(pages.size) { i -> PageDot(selected = i == pagerState.currentPage) }
-            }
-            Text(
-                text = page.title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground
+            PagerDots(
+                count = pages.size,
+                position = { pagerState.currentPage + pagerState.currentPageOffsetFraction }
             )
-            Text(
-                text = page.body,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            StaggeredPageText(
+                pageKey = page,
+                title = pages[page].title,
+                body = pages[page].body,
+                animate = !reduceMotion
             )
         }
 
@@ -159,24 +222,127 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 40.dp)
                 .height(52.dp)
         ) {
-            Text(if (isLast) "Mulai sekarang" else "Lanjut", style = MaterialTheme.typography.labelLarge)
+            AnimatedContent(
+                targetState = isLast,
+                transitionSpec = {
+                    (slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn()) togetherWith
+                        (slideOutVertically(tween(150)) { -it } + fadeOut(tween(150)))
+                },
+                label = "cta_label"
+            ) { last ->
+                Text(if (last) "Mulai" else "Lanjut", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
+/**
+ * Judul lalu isi muncul bergiliran (naik sedikit + memudar masuk) dengan pegas, setiap kali
+ * halaman berganti. Tinggi blok dijaga minimal supaya tombol di bawahnya tidak melompat.
+ */
 @Composable
-private fun PageDot(selected: Boolean) {
-    val width by animateDpAsState(if (selected) 20.dp else 6.dp, label = "dot_width")
-    val color by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else LocalCabsColors.current.outlineStrong,
-        label = "dot_color"
+private fun StaggeredPageText(pageKey: Int, title: String, body: String, animate: Boolean) {
+    // Mulai dari 0 supaya halaman pertama juga masuk dengan animasi, tanpa berkedip sekejap.
+    val titleProgress = remember { Animatable(if (animate) 0f else 1f) }
+    val bodyProgress = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(pageKey) {
+        if (!animate) return@LaunchedEffect
+        titleProgress.snapTo(0f)
+        bodyProgress.snapTo(0f)
+        val pegas = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+        launch { titleProgress.animateTo(1f, pegas) }
+        delay(80)
+        bodyProgress.animateTo(1f, pegas)
+    }
+    val shift = with(LocalDensity.current) { 18.dp.toPx() }
+    Column(
+        modifier = Modifier.heightIn(min = 150.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.graphicsLayer {
+                alpha = titleProgress.value.coerceIn(0f, 1f)
+                translationY = (1f - titleProgress.value) * shift
+            }
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.graphicsLayer {
+                alpha = bodyProgress.value.coerceIn(0f, 1f)
+                translationY = (1f - bodyProgress.value) * shift
+            }
+        )
+    }
+}
+
+/** Titik indikator yang mengikuti posisi geser secara kontinu (titik aktif memanjang). */
+@Composable
+private fun PagerDots(count: Int, position: () -> Float) {
+    val active = MaterialTheme.colorScheme.primary
+    val inactive = LocalCabsColors.current.outlineStrong
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Halaman ${position().roundToInt() + 1} dari $count"
+        }
+    ) {
+        repeat(count) { i ->
+            Box(
+                modifier = Modifier
+                    .height(6.dp)
+                    .layout { measurable, constraints ->
+                        // 0 = tepat di halaman ini, 1 = satu halaman atau lebih jauh.
+                        val closeness = 1f - abs(position() - i).coerceIn(0f, 1f)
+                        val w = (6.dp + 14.dp * closeness).roundToPx()
+                        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                        layout(w, placeable.height) { placeable.place(0, 0) }
+                    }
+                    .drawBehind {
+                        val closeness = 1f - abs(position() - i).coerceIn(0f, 1f)
+                        drawRoundRect(
+                            color = lerp(inactive, active, closeness),
+                            cornerRadius = CornerRadius(size.height / 2, size.height / 2)
+                        )
+                    }
+            )
+        }
+    }
+}
+
+/** Halaman pembuka: logo Cabs dengan lingkaran yang "bernapas". */
+@Composable
+private fun WelcomeIllustration() {
+    val transition = rememberInfiniteTransition(label = "welcome")
+    val pulse by transition.animateFloat(
+        initialValue = 0.92f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
+        label = "pulse"
     )
-    Box(
-        modifier = Modifier
-            .height(6.dp)
-            .width(width)
-            .background(color, CircleShape)
-    )
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .graphicsLayer { scaleX = pulse; scaleY = pulse }
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(170.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_cabs_logo),
+            contentDescription = "Logo Cabs",
+            modifier = Modifier.size(104.dp)
+        )
+    }
 }
 
 // ---------- Ilustrasi (dari frame Figma, digambar dengan komponen + vector) ----------

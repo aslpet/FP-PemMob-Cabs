@@ -98,7 +98,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             );
         }
         if (modelClass.isAssignableFrom(AlbumViewModel.class)) {
-            return (T) new AlbumViewModel(authRepository, itineraryRepository, photoRepository, executors);
+            return (T) new AlbumViewModel(authRepository, itineraryRepository, photoRepository, executors, traveledDistanceStore);
         }
         throw new IllegalArgumentException("Unknown ViewModel class: " + modelClass.getName());
     }

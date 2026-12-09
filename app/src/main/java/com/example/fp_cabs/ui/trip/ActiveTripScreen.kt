@@ -97,6 +97,8 @@ fun ActiveTripScreen(
     onManualArrived: () -> Unit,
     onConfirmStopDone: () -> Unit,
     onSkipStop: () -> Unit,
+    /** Lewati tempat yang belum giliran (dari "Jadwal hari ini"). */
+    onSkipUpcomingStop: (String) -> Unit = {},
     onOpenDelayDialog: () -> Unit,
     onShiftSchedule: (Int) -> Unit,
     onRequestAiReplan: () -> Unit,
@@ -254,6 +256,7 @@ fun ActiveTripScreen(
 
                 if (!uiState.isLoading) TodaySchedule(
                     stops = uiState.activeDayStops,
+                    onSkipStop = { skipConfirmStop = it },
                     onStopClick = { stop ->
                         followUser = false
                         compassRotateMap = false
@@ -472,6 +475,7 @@ fun ActiveTripScreen(
     }
 
     skipConfirmStop?.let { stop ->
+        val isActive = stop.status == StopStatus.ACTIVE
         val next = uiState.activeDayStops.firstOrNull { it.id != stop.id && it.status == StopStatus.UPCOMING }
         CabsDialog(onDismissRequest = { skipConfirmStop = null }) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -481,7 +485,9 @@ fun ActiveTripScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (next != null) {
+                    text = if (!isActive) {
+                        "Tempat ini ditandai dilewati dan tidak masuk panduan hari ini."
+                    } else if (next != null) {
                         "Tempat ini ditandai dilewati, lalu panduan lanjut ke ${next.name}."
                     } else {
                         "Tempat ini ditandai dilewati. Ini tempat terakhir hari ini, jadi hari ini akan selesai."
@@ -493,7 +499,7 @@ fun ActiveTripScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 CabsPrimaryButton(text = "Ya, lewati", onClick = {
                     skipConfirmStop = null
-                    onSkipStop()
+                    if (isActive) onSkipStop() else onSkipUpcomingStop(stop.id)
                 })
                 CabsOutlinedButton(text = "Batal", onClick = { skipConfirmStop = null })
             }

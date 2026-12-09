@@ -40,14 +40,14 @@ Label **Kalau sempat** dikerjakan hanya setelah semua item Wajib milik sendiri s
 ### 0. Fondasi bersama — Wajib, push paling lambat 17.30
 Dipakai oleh kedua orang, jadi dikerjakan dan di-push duluan.
 
-- [ ] **Palet warna ceria** di `ui/theme/Color.kt`:
+- [x] **Palet warna ceria** di `ui/theme/Color.kt`:
   - warna per hari (kembangkan `MultiDayRouteHex`), dipakai di badge hari, garis timeline, dan rute di peta;
   - warna per kategori tempat (kuliner, alam, museum, belanja, dll.) beserta ikonnya;
   - Ocean Teal tetap warna utama, dan kontras dicek di tema terang dan gelap.
-- [ ] **Komponen "geser untuk konfirmasi"** (`ui/components/SwipeToConfirm.kt`):
+- [x] **Komponen "geser untuk konfirmasi"** (`ui/components/SwipeToConfirm.kt`):
   - getaran (haptic) saat digeser, animasi kembali kalau dilepas di tengah jalan;
   - tetap bisa diaktifkan dengan TalkBack (aksi aksesibilitas, tanpa harus menggeser).
-- [ ] **Ilustrasi kategori** (`ui/components/CategoryIcon.kt`): ikon berlatar warna kategori, dipakai Rencana, Active Trip, dan Album.
+- [x] **Ilustrasi kategori** (`ui/components/CategoryIcon.kt`): ikon berlatar warna kategori, dipakai Rencana, Active Trip, dan Album.
 
 #### Cara pakai Fondasi (untuk Rafi)
 
@@ -75,25 +75,25 @@ dari 9 kategori tetap, dan itinerary lama tetap dikenali lewat kata kunci.
 File: `ui/trip/*`, `ui/components/MapLibreMapView.kt`, `viewmodel/ActiveTripViewModel.java`,
 `domain/TripNavigationEngine.java`, `model/Itinerary.java`, `firestore.rules`.
 
-- [ ] **Tombol zoom +/−** di peta. Trip dibuka dengan menampilkan seluruh rute hari ini, dan tombol GPS hanya memusatkan tanpa zoom in otomatis.
-- [ ] **Tata letak ala Google Maps / Apple Maps:**
+- [x] **Tombol zoom +/−** di peta. Trip dibuka dengan menampilkan seluruh rute hari ini, dan tombol GPS hanya memusatkan tanpa zoom in otomatis.
+- [x] **Tata letak ala Google Maps / Apple Maps:**
   - banner petunjuk arah di atas;
   - dua kotak di bawah petunjuk arah: kiri jarak dan perkiraan waktu, kanan **"1/5 tempat"**.
-- [ ] **Petunjuk belokan** dari garis rute ("Belok kiri dalam 80 m", "Lurus 300 m"). Logika di Java, dengan unit test. Kalau rute kosong, kembali memakai panah ke tujuan.
-- [ ] **Konfirmasi sebelum "Lewati"** (pakai `CabsDialog`).
-- [ ] **Daftar jadwal bisa diketuk:** menampilkan detail (jam, catatan, biaya), peta bergeser ke titiknya, ada aksi "Lewati".
-- [ ] **Tombol di destinasi terakhir** menjadi "Selesaikan perjalanan", bukan "Sudah sampai".
-- [ ] **Jarak tempuh asli** dari GPS (abaikan titik yang kurang akurat dan lompatan posisi). Ditampilkan di dialog selesai hari, selesai trip, dan Recap.
+- [x] **Petunjuk belokan** dari garis rute ("Belok kiri dalam 80 m", "Lurus 300 m"). Logika di Java, dengan unit test. Kalau rute kosong, kembali memakai panah ke tujuan.
+- [x] **Konfirmasi sebelum "Lewati"** (pakai `CabsDialog`).
+- [x] **Daftar jadwal bisa diketuk:** menampilkan detail (jam, catatan, biaya), peta bergeser ke titiknya, ada aksi "Lewati".
+- [x] **Tombol di destinasi terakhir** menjadi "Selesaikan perjalanan", bukan "Sudah sampai".
+- [x] **Jarak tempuh asli** dari GPS (abaikan titik yang kurang akurat dan lompatan posisi). Ditampilkan di dialog selesai hari, selesai trip, dan Recap.
   - ⚠️ Field baru di `Itinerary.java` **wajib** ditambahkan juga di `firestore.rules`, kalau tidak, semua penyimpanan itinerary ditolak.
-- [ ] **Lanjut ke hari berikutnya** dengan geser (komponen dari bagian 0).
-- [ ] Bug #1 di CLAUDE.md: beri jeda (cooldown) pada routing ulang saat rute kosong.
+- [x] **Lanjut ke hari berikutnya** dengan geser (komponen dari bagian 0).
+- [x] Bug #1 di CLAUDE.md: beri jeda (cooldown) pada routing ulang saat rute kosong.
 
 ### 2. Chat AI
 File: `ui/chat/*`, `viewmodel/ChatPlannerViewModel.java`, `data/remote/GeminiApiClient.java`, `model/Chat*.java`, `model/AiChatResponse.java`.
 
-- [ ] **Wajib — Input suara:** tombol mikrofon di kolom chat, memakai pengenal suara bawaan Android (bahasa Indonesia). Kalau HP tidak mendukung, tombolnya disembunyikan.
-- [ ] **Kalau sempat — Ask-user-question:** AI bisa mengirim pertanyaan dengan pilihan jawaban berbentuk kartu (bisa pilih lebih dari satu, ada "Lainnya" untuk isian bebas). Tetap kompatibel dengan `quickReplies` yang sudah ada; parser diberi unit test.
-- [ ] **Kalau sempat — "Ubah dengan AI":** dari layar Rencana, buka chat dengan itinerary sebagai bahan; hasilnya disimpan sebagai rencana baru.
+- [x] **Wajib — Input suara:** tombol mikrofon di kolom chat, memakai pengenal suara bawaan Android (bahasa Indonesia). Kalau HP tidak mendukung, tombolnya disembunyikan.
+- [x] **Kalau sempat — Ask-user-question:** AI bisa mengirim pertanyaan dengan pilihan jawaban berbentuk kartu (bisa pilih lebih dari satu, ada "Lainnya" untuk isian bebas). Tetap kompatibel dengan `quickReplies` yang sudah ada; parser diberi unit test.
+- [x] **Kalau sempat — "Ubah dengan AI":** dari layar Rencana, buka chat dengan itinerary sebagai bahan; hasilnya disimpan sebagai rencana baru.
   - Tombolnya ada di layar Rencana (file Rafi). Rafi menyiapkan tombol dan callback `onEditWithAi`; Khosy mengisi alurnya di chat dan `AppNavGraph.kt`.
 
 ---
@@ -103,33 +103,33 @@ File: `ui/chat/*`, `viewmodel/ChatPlannerViewModel.java`, `data/remote/GeminiApi
 ### 1. Rencana (Itinerary) — Wajib
 File: `ui/preview/*`, `ui/components/StartTripConfirmDialog.kt`.
 
-- [ ] **Kartu timeline lebih ringkas:** cukup nama tempat, jam, dan ilustrasi kategori. Deskripsi, catatan, dan biaya dipindah ke detail saat kartu diketuk.
-- [ ] **Palet ceria** dipakai di timeline (warna per hari, warna kategori) setelah Fondasi di-push.
-- [ ] **Kotak ringkasan bisa diketuk:** jarak total, kendaraan, dan perkiraan biaya masing-masing membuka popup rincian (jarak per hari dan antar-tempat, biaya per tempat).
-- [ ] **Mulai perjalanan baru:**
+- [x] **Kartu timeline lebih ringkas:** cukup nama tempat, jam, dan ilustrasi kategori. Deskripsi, catatan, dan biaya dipindah ke detail saat kartu diketuk.
+- [x] **Palet ceria** dipakai di timeline (warna per hari, warna kategori) setelah Fondasi di-push.
+- [x] **Kotak ringkasan bisa diketuk:** jarak total, kendaraan, dan perkiraan biaya masing-masing membuka popup rincian (jarak per hari dan antar-tempat, biaya per tempat).
+- [x] **Mulai perjalanan baru:**
   - dialog diganti bottom sheet ringkas, teksnya cukup satu baris;
   - tombol diganti **geser untuk mulai** (komponen Fondasi);
   - animasi ala Strava setelah digeser: hitung mundur 3-2-1, lalu masuk ke Active Trip.
-- [ ] **Tombol "Ubah dengan AI"** di sebelah titik tiga (hanya tombol + callback `onEditWithAi`; alurnya dikerjakan Khosy).
+- [x] **Tombol "Ubah dengan AI"** di sebelah titik tiga (hanya tombol + callback `onEditWithAi`; alurnya dikerjakan Khosy).
 
 ### 2. Bagikan sebagai teks — Wajib
-- [ ] Itinerary dan rangkuman Recap disusun jadi teks rapi (judul, tanggal, tempat per hari dengan jam, total biaya), lalu langsung disalin ke clipboard dengan notifikasi "Disalin". Ada juga opsi share sheet Android.
+- [x] Itinerary dan rangkuman Recap disusun jadi teks rapi (judul, tanggal, tempat per hari dengan jam, total biaya), lalu langsung disalin ke clipboard dengan notifikasi "Disalin". Ada juga opsi share sheet Android.
   - Penyusun teks ditulis di Java (`util/`), dengan unit test.
 
 ### 3. Album — Kalau sempat (urutan prioritas)
 File: `ui/album/*`, `viewmodel/AlbumViewModel.java`, `ui/navigation/AppNavGraph.kt`.
 
-- [ ] **Filter** Semua / Rencana / Berjalan / Selesai.
-- [ ] **Popup** saat mengetuk rencana atau trip yang sedang berjalan: ringkasan, tombol "Lihat detail", dan **geser untuk masuk ke Active Trip**.
-- [ ] **Carousel kenangan:** halaman pertama peta rute, digeser untuk melihat foto, dengan titik indikator.
-- [ ] Bug #4 di CLAUDE.md: tombol Back dari Recap jangan kembali ke Active Trip yang sudah selesai.
+- [x] **Filter** Semua / Rencana / Berjalan / Selesai.
+- [x] **Popup** saat mengetuk rencana atau trip yang sedang berjalan: ringkasan, tombol "Lihat detail", dan **geser untuk masuk ke Active Trip**.
+- [x] **Carousel kenangan:** halaman pertama peta rute, digeser untuk melihat foto, dengan titik indikator.
+- [x] Bug #4 di CLAUDE.md: tombol Back dari Recap jangan kembali ke Active Trip yang sudah selesai.
 
 ### 4. Onboarding gaya Plasma — Kalau sempat
 Referensi: <https://60fps.design/shots/plasma-feature-onboarding-value-props-swipe-interaction>
 File: `ui/onboarding/*`.
 
-- [ ] Carousel 3–4 halaman: rencanakan dengan AI, dipandu langsung, simpan kenangan.
-- [ ] Titik indikator ikut bergerak saat digeser; tombol "Lanjut" menjadi "Mulai" di halaman terakhir.
+- [x] Carousel 3–4 halaman: rencanakan dengan AI, dipandu langsung, simpan kenangan.
+- [x] Titik indikator ikut bergerak saat digeser; tombol "Lanjut" menjadi "Mulai" di halaman terakhir.
 - [ ] Animasi bertahap di tiap halaman (chip destinasi bergulir masuk, rute tergambar, kartu foto menyebar), dengan efek pegas. Pakai logo `ic_cabs_logo`.
 
 ---
@@ -161,4 +161,4 @@ File: `ui/onboarding/*`.
 - [ ] Lanjut ke hari berikutnya di trip lebih dari satu hari.
 - [ ] Bagikan: teks tersalin ke clipboard dan bisa ditempel.
 - [ ] Tema gelap di semua layar yang berubah.
-- [ ] `gradlew test` lulus.
+- [x] `gradlew test` lulus.

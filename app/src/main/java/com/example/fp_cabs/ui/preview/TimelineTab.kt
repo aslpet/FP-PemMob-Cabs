@@ -39,7 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.R
 import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.ItineraryStop
+import com.example.fp_cabs.ui.components.CategoryIcon
 import com.example.fp_cabs.ui.components.DayFilterChips
+import com.example.fp_cabs.ui.components.rememberPlaceCategory
+import com.example.fp_cabs.ui.theme.categoryHue
+import com.example.fp_cabs.ui.theme.dayHue
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
@@ -50,7 +55,8 @@ fun TimelineTab(
     selectedDay: Int,
     isEditable: Boolean,
     onSelectDay: (Int) -> Unit,
-    onEditStop: (ItineraryStop) -> Unit,
+    /** Membuka detail destinasi (selalu bisa, juga untuk itinerary yang tidak bisa diedit). */
+    onOpenStop: (ItineraryStop) -> Unit,
     onAddPlaceClick: () -> Unit
 ) {
     val filteredStops = if (selectedDay == 0) {
@@ -99,8 +105,7 @@ fun TimelineTab(
                         stop = stop,
                         nextStopTravel = nextSameDay,
                         transportMode = itinerary.transportMode,
-                        isEditable = isEditable,
-                        onClick = { onEditStop(stop) }
+                        onClick = { onOpenStop(stop) }
                     )
                 }
             }
@@ -183,17 +188,22 @@ private fun UnverifiedLocationsBanner(
     }
 }
 
+/**
+ * Kartu jadwal ringkas: jam · nomor berwarna hari · ilustrasi kategori + nama. Detail (catatan, biaya,
+ * alamat) dibuka lewat [onClick].
+ */
 @Composable
 private fun TimelineStopCard(
     stop: ItineraryStop,
     nextStopTravel: ItineraryStop?,
     transportMode: String,
-    isEditable: Boolean,
     onClick: () -> Unit
 ) {
     val cabsColors = LocalCabsColors.current
+    val hue = dayHue(stop.dayNumber)
+    val category = rememberPlaceCategory(stop)
+    val catHue = categoryHue(category)
 
-    // Figma: kolom jam (44 dp) · nomor + garis penghubung · kartu destinasi.
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,13 +242,13 @@ private fun TimelineStopCard(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    .background(hue.accent, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = stop.order.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    color = MaterialTheme.colorScheme.surface
                 )
             }
             if (nextStopTravel != null) {
@@ -246,7 +256,7 @@ private fun TimelineStopCard(
                     modifier = Modifier
                         .width(2.dp)
                         .weight(1f)
-                        .background(cabsColors.outlineStrong, CircleShape)
+                        .background(hue.accent.copy(alpha = 0.35f), CircleShape)
                 )
             }
         }
@@ -256,74 +266,44 @@ private fun TimelineStopCard(
             Surface(
                 interactionSource = pressCard,
                 onClick = onClick,
-                enabled = isEditable,
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.pressScale(pressCard).fillMaxWidth()
+                modifier = Modifier
+                    .pressScale(pressCard)
+                    .fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
+                    CategoryIcon(category = category, placeName = stop.name, size = 40.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stop.name,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f, fill = false)
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (!stop.isGeocodeVerified()) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.WarningAmber,
-                                contentDescription = null,
-                                tint = cabsColors.warning,
-                                modifier = Modifier
-                                    .padding(top = 1.dp)
-                                    .size(16.dp)
-                                    .semantics { contentDescription = "Lokasi perkiraan" }
-                            )
-                        }
-                    }
-
-                    if (stop.notes.isNotBlank()) {
                         Text(
-                            text = stop.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else if (isEditable) {
-                        Text(
-                            text = "Ketuk untuk menambah catatan",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cabsColors.textMuted
+                            text = category.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = catHue.accent
                         )
                     }
-
-                    if (stop.estimatedCost > 0L) {
-                        Row(
-                            modifier = Modifier.padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_wallet),
-                                contentDescription = null,
-                                tint = cabsColors.textMuted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = Formatters.rupiah(stop.estimatedCost),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cabsColors.textMuted
-                            )
-                        }
+                    if (!stop.isGeocodeVerified()) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = "Lokasi perkiraan",
+                            tint = cabsColors.warning,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
 
-            // Tidak ada di frame Figma, tapi info perjalanan ke tempat berikutnya tetap berguna.
             if (nextStopTravel != null && nextStopTravel.travelDurationFromPrevMin > 0) {
                 val parts = listOf(
                     Formatters.transportMode(transportMode),
@@ -341,18 +321,19 @@ private fun TimelineStopCard(
     }
 }
 
-/** Figma: Chip "Hari N" berwarna primaryContainer di awal tiap hari. */
+/** Chip "Hari N" dengan warna hari tersebut (sama dengan garis rute di peta). */
 @Composable
 private fun DayChip(day: Int) {
+    val hue = dayHue(day)
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.primaryContainer,
+        color = hue.container,
         modifier = Modifier.padding(horizontal = 24.dp)
     ) {
         Text(
             text = "Hari $day",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = hue.accent,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }

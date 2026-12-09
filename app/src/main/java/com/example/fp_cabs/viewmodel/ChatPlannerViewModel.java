@@ -18,6 +18,7 @@ import com.example.fp_cabs.model.ChatUiState;
 import com.example.fp_cabs.model.Itinerary;
 import com.example.fp_cabs.sensor.LocationTracker;
 import com.example.fp_cabs.sensor.PlaceNameResolver;
+import com.example.fp_cabs.util.ItineraryTextFormatter;
 import com.example.fp_cabs.util.OneTimeEvent;
 import com.example.fp_cabs.util.PlaceLabels;
 import com.example.fp_cabs.util.ResultCallback;
@@ -110,6 +111,33 @@ public final class ChatPlannerViewModel extends ViewModel {
                 "msg_welcome",
                 ChatMessage.Role.MODEL,
                 "Halo! Aku Cabs AI Planner. Mau jalan-jalan ke mana?\n\nCeritakan 3 hal utama dulu ya:\n1. Kapan (tanggal/jam/berapa hari)\n2. Di mana (kota atau kawasan)\n3. Ngapain (kuliner, wisata, atau aktivitas impian)",
+                currentQuickReplies,
+                System.currentTimeMillis()
+        ));
+        publishState(false, false, null, null);
+    }
+
+    /**
+     * "Ubah dengan AI": mulai chat baru dengan itinerary lama sebagai bahan. Ringkasannya dimasukkan
+     * sebagai pesan AI pertama, sehingga ikut terkirim ke Gemini dan ke proses "Buat itinerary".
+     * Hasilnya disimpan sebagai rencana baru; itinerary lama tidak diubah.
+     */
+    public void startFromItinerary(@NonNull Itinerary source) {
+        resetChat();
+        conversation.clear();
+        suggestGps = false;
+        readyToFinalize = false;
+        currentQuickReplies = Arrays.asList(
+                "Ganti satu tempat",
+                "Tambah satu hari",
+                "Buat jadwalnya lebih santai",
+                "Cari yang lebih hemat"
+        );
+        conversation.add(new ChatMessage(
+                "msg_edit_" + System.currentTimeMillis(),
+                ChatMessage.Role.MODEL,
+                "Ini rencanamu sekarang:\n\n" + ItineraryTextFormatter.plan(source, false)
+                        + "\n\nMau diubah apa? Hasilnya kusimpan sebagai rencana baru, rencana lama tetap ada.",
                 currentQuickReplies,
                 System.currentTimeMillis()
         ));

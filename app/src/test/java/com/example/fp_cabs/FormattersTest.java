@@ -9,6 +9,14 @@ import static org.junit.Assert.assertEquals;
 public class FormattersTest {
 
     @Test
+    public void rupiahCompact_shortensMillions() {
+        assertEquals("Rp285.000", Formatters.rupiahCompact(285_000));
+        assertEquals("Rp1,4 jt", Formatters.rupiahCompact(1_400_000));
+        assertEquals("Rp2 jt", Formatters.rupiahCompact(2_000_000));
+        assertEquals("Rp12,5 jt", Formatters.rupiahCompact(12_500_000));
+    }
+
+    @Test
     public void rupiah_usesDotThousandsSeparator() {
         assertEquals("Rp0", Formatters.rupiah(0));
         assertEquals("Rp500", Formatters.rupiah(500));

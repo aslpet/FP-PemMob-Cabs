@@ -55,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -374,7 +375,14 @@ fun TripGuidancePanel(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PanelButton(text = "Lewati", primary = false, onClick = onSkipStop, modifier = Modifier.weight(1f))
             PanelButton(text = "Saya telat", primary = false, onClick = onOpenDelayDialog, modifier = Modifier.weight(1f))
-            PanelButton(text = "Sudah sampai", primary = true, onClick = onManualArrived, modifier = Modifier.weight(1f))
+            // Di tempat terakhir hari ini, tombol utama menutup hari/perjalanan (lewat dialog tiba).
+            val isLastStop = uiState.activeDayStops.none { it.id != activeStop.id && it.status == StopStatus.UPCOMING }
+            PanelButton(
+                text = if (isLastStop) "Selesaikan" else "Sudah sampai",
+                primary = true,
+                onClick = onManualArrived,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -453,6 +461,7 @@ fun GuidancePanelSkeleton() {
 fun TodaySchedule(
     stops: List<ItineraryStop>,
     modifier: Modifier = Modifier,
+    onSkipStop: ((ItineraryStop) -> Unit)? = null,
     onStopClick: (ItineraryStop) -> Unit = {}
 ) {
     val cabsColors = LocalCabsColors.current
@@ -559,7 +568,11 @@ fun TodaySchedule(
                     enter = expandVertically(tween(250)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
                 ) {
-                    StopDetails(stop = stop, modifier = Modifier.padding(start = 34.dp, top = 10.dp))
+                    StopDetails(
+                        stop = stop,
+                        onSkip = if (onSkipStop != null && !done) ({ onSkipStop(stop) }) else null,
+                        modifier = Modifier.padding(start = 34.dp, top = 10.dp)
+                    )
                 }
             }
         }
@@ -567,23 +580,24 @@ fun TodaySchedule(
 }
 
 @Composable
-private fun StopDetails(stop: ItineraryStop, modifier: Modifier = Modifier) {
+private fun StopDetails(stop: ItineraryStop, onSkip: (() -> Unit)?, modifier: Modifier = Modifier) {
     val cabsColors = LocalCabsColors.current
     val category = rememberPlaceCategory(stop)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CategoryChip(category = category, placeName = stop.name)
         val time = buildList {
-            // Jam selesai dari data dipakai kalau masuk akal; kalau tidak, dihitung dari durasi.
+            // Jam selesai dihitung dari durasi (yang bisa diedit); jam selesai tersimpan hanya cadangan.
             val start = GeoGeometryUtils.parseTimeToMinutes(stop.startTime)
             val savedEnd = if (stop.endTime.isNullOrBlank()) -1 else GeoGeometryUtils.parseTimeToMinutes(stop.endTime)
             val end = when {
-                savedEnd > start -> savedEnd
                 stop.durationMinutes > 0 -> start + stop.durationMinutes
+                savedEnd > start -> savedEnd
                 else -> -1
             }
             val startText = stop.startTime.replace(':', '.')
             add(if (end > start) "$startText–${GeoGeometryUtils.formatMinutesToTime(end).replace(':', '.')}" else startText)
             if (stop.durationMinutes > 0) add(Formatters.duration(stop.durationMinutes))
+            if (stop.estimatedCost > 0) add("±${Formatters.rupiah(stop.estimatedCost)}")
             if (stop.travelDistanceFromPrevM > 0) add("${Formatters.distance(stop.travelDistanceFromPrevM.toDouble())} dari tempat sebelumnya")
         }.joinToString(" · ")
         Text(time, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -592,6 +606,15 @@ private fun StopDetails(stop: ItineraryStop, modifier: Modifier = Modifier) {
         }
         if (!stop.notes.isNullOrBlank()) {
             Text(stop.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+        }
+        if (onSkip != null) {
+            TextButton(
+                onClick = onSkip,
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Lewati tempat ini", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

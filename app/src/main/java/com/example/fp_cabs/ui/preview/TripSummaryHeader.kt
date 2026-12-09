@@ -4,6 +4,7 @@ import com.example.fp_cabs.ui.components.rememberCountUp
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,9 @@ fun TripSummaryHeader(
     itinerary: Itinerary,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Kotak statistik diketuk → tampilkan rinciannya. */
+    onStatClick: (SummaryStatKind) -> Unit = {}
 ) {
     val subtitle = listOf(
         Formatters.dateRange(itinerary.startDate, itinerary.endDate),
@@ -83,25 +86,28 @@ fun TripSummaryHeader(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 SummaryStat(
                     iconRes = R.drawable.ic_route,
                     label = "Jarak total",
                     value = if (distance > 0) Formatters.distance(distance.toDouble()) else "–",
+                    onClick = { onStatClick(SummaryStatKind.DISTANCE) },
                     modifier = Modifier.weight(1f)
                 )
                 SummaryStat(
                     iconRes = R.drawable.ic_car,
                     label = "Kendaraan",
                     value = transport,
+                    onClick = { onStatClick(SummaryStatKind.TRANSPORT) },
                     modifier = Modifier.weight(1f)
                 )
                 SummaryStat(
                     iconRes = R.drawable.ic_wallet,
-                    label = "Perkiraan biaya",
-                    value = if (budget > 0) Formatters.rupiah(budget) else "–",
+                    label = "Biaya",
+                    value = if (budget > 0) Formatters.rupiahCompact(budget) else "–",
+                    onClick = { onStatClick(SummaryStatKind.COST) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -120,10 +126,17 @@ private fun SummaryStat(
     @DrawableRes iconRes: Int,
     label: String,
     value: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val muted = LocalCabsColors.current.textMuted
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClickLabel = "Lihat rincian $label", onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(painterResource(iconRes), contentDescription = null, tint = muted, modifier = Modifier.size(16.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -88,14 +88,14 @@ lalu memandu perjalanannya secara real-time (GPS, kompas, kamera). Package: `com
    dengan salinan lama, sehingga editan selama loading (notes, jam) hilang.
 2. `ItineraryScheduler`: lokasi yang gagal di-geocode diberi koordinat pusat kota, lalu tetap
    ikut dihitung dalam rute, sehingga polyline melenceng.
-3. `AppNavGraph`: `popUpTo(Screen.Album.route)` saat membuka Recap tidak berefek kalau Album
-   tidak ada di back stack, sehingga tombol Back kembali ke Active Trip yang sudah selesai.
 
 Sudah diperbaiki: deteksi "terlambat" di `TripNavigationEngine.evaluateLocation` kini hanya aktif
 kalau hari aktif memang dijadwalkan hari ini (`startDate` + nomor hari, lewat `isDayScheduledOn`).
 Kalau `startDate` kosong atau tidak valid, keterlambatan lebih dari 180 menit diabaikan.
 Routing ulang saat rute aktif kosong di `ActiveTripViewModel` kini diberi jeda 30 detik dan
 tidak dikirim selagi permintaan sebelumnya masih berjalan.
+Selesai trip kini membuka Album dulu (menggantikan Active Trip) baru Recap, jadi Back dari Recap
+kembali ke Album.
 
 Jarak yang benar-benar ditempuh (GPS) disimpan **lokal** di `TraveledDistanceStore`
 (SharedPreferences), bukan di Firestore, supaya tidak perlu mengubah `firestore.rules`.

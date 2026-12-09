@@ -207,8 +207,9 @@ fun ChatPlannerScreen(
                 val userBubbleMaxWidth = maxWidth * 0.76f
                 val lastIndex = uiState.messages.lastIndex
                 // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan gelembung chat.
+                // ("Ubah dengan AI" juga diawali satu pesan AI, tapi itu ringkasan rencana, bukan sapaan.)
                 val isWelcomeOnly = uiState.messages.size == 1 &&
-                    uiState.messages[0].role == ChatMessage.Role.MODEL &&
+                    uiState.messages[0].id == "msg_welcome" &&
                     !isBusy
 
                 if (isWelcomeOnly) {

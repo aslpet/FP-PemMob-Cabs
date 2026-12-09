@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,8 @@ import com.example.fp_cabs.ui.components.CompactTimeline
 import com.example.fp_cabs.ui.components.DayFilterChips
 import com.example.fp_cabs.ui.components.DialogStatTile
 import com.example.fp_cabs.ui.components.RouteThumbnail
+import com.example.fp_cabs.ui.components.ShareTextSheet
+import com.example.fp_cabs.util.ItineraryTextFormatter
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.Formatters
 import com.example.fp_cabs.ui.components.sharedContainer
@@ -70,6 +73,7 @@ fun TripRecapScreen(
 ) {
     val itinerary = uiState.selectedRecapItinerary
     var viewerInitialIndex by remember { mutableStateOf<Int?>(null) }
+    var showShare by remember { mutableStateOf(false) }
     val cabsColors = LocalCabsColors.current
 
     Column(
@@ -99,8 +103,18 @@ fun TripRecapScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            if (itinerary != null && !uiState.isLoading) {
+                IconButton(onClick = { showShare = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Bagikan rangkuman",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
 
         if (uiState.isLoading) {
@@ -140,16 +154,28 @@ fun TripRecapScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DialogStatTile("$doneCount/${itinerary.stops.size}", "Dikunjungi", Modifier.weight(1f))
+                        // Jarak yang benar-benar ditempuh (GPS) lebih bermakna; jarak rute jadi cadangan.
+                        val traveled = uiState.recapTraveledMeters
                         DialogStatTile(
-                            if (itinerary.totalDistanceMeters > 0) Formatters.distance(itinerary.totalDistanceMeters.toDouble()) else "–",
-                            "Jarak rute",
+                            when {
+                                traveled > 0 -> Formatters.distance(traveled)
+                                itinerary.totalDistanceMeters > 0 -> Formatters.distance(itinerary.totalDistanceMeters.toDouble())
+                                else -> "–"
+                            },
+                            if (traveled > 0) "Ditempuh" else "Jarak rute",
                             Modifier.weight(1f)
                         )
                         DialogStatTile("${itinerary.photoCount}", "Foto", Modifier.weight(1f))
                     }
-                    if (skippedCount > 0) {
+                    val notes = buildList {
+                        if (skippedCount > 0) add("$skippedCount tempat dilewati.")
+                        if (uiState.recapTraveledMeters > 0 && itinerary.totalDistanceMeters > 0) {
+                            add("Rute yang direncanakan ${Formatters.distance(itinerary.totalDistanceMeters.toDouble())}.")
+                        }
+                    }
+                    if (notes.isNotEmpty()) {
                         Text(
-                            text = "$skippedCount tempat dilewati.",
+                            text = notes.joinToString(" "),
                             style = MaterialTheme.typography.bodySmall,
                             color = cabsColors.textMuted
                         )
@@ -223,6 +249,18 @@ fun TripRecapScreen(
                     }
                 }
             }
+        }
+
+        if (showShare) {
+            ShareTextSheet(
+                title = "Bagikan rangkuman",
+                text = ItineraryTextFormatter.recap(
+                    itinerary,
+                    maxOf(itinerary.photoCount, uiState.recapPhotos.size),
+                    uiState.recapTraveledMeters
+                ),
+                onDismiss = { showShare = false }
+            )
         }
 
         if (viewerInitialIndex != null && filteredPhotos.isNotEmpty()) {

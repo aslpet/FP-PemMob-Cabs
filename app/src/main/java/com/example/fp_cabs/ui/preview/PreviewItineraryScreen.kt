@@ -54,7 +54,12 @@ import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStatus
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.PreviewUiState
+import com.example.fp_cabs.ui.components.ShareTextSheet
 import com.example.fp_cabs.ui.components.StartTripConfirmDialog
+import com.example.fp_cabs.util.ItineraryTextFormatter
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Share
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import kotlinx.coroutines.launch
 
@@ -74,7 +79,9 @@ fun PreviewItineraryScreen(
     onAddPlace: (GeocodedPlace, Int) -> Unit,
     onSaveClick: () -> Unit,
     onStartOrResumeClick: () -> Unit,
-    onClearError: () -> Unit
+    onClearError: () -> Unit,
+    /** Buka chat AI dengan itinerary ini sebagai bahan; hasilnya jadi rencana baru. null = sembunyikan. */
+    onEditWithAi: (() -> Unit)? = null
 ) {
     val itinerary = uiState.itinerary
     val pagerState = rememberPagerState(pageCount = { 2 })
@@ -84,6 +91,9 @@ fun PreviewItineraryScreen(
     var showAddPlaceSheet by remember { mutableStateOf(false) }
     var showTitleDialog by remember { mutableStateOf(false) }
     var showStartConfirm by remember { mutableStateOf(false) }
+    var detailStop by remember { mutableStateOf<ItineraryStop?>(null) }
+    var statDetail by remember { mutableStateOf<SummaryStatKind?>(null) }
+    var showShare by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -104,6 +114,20 @@ fun PreviewItineraryScreen(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (itinerary != null && onEditWithAi != null) {
+                    EditWithAiButton(onClick = onEditWithAi)
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                if (itinerary != null) {
+                    IconButton(onClick = { showShare = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Bagikan sebagai teks",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 if (uiState.isEditable && itinerary != null) {
                     var menuOpen by remember { mutableStateOf(false) }
                     Box {
@@ -220,7 +244,8 @@ fun PreviewItineraryScreen(
             TripSummaryHeader(
                 itinerary = itinerary,
                 selectedTab = pagerState.currentPage,
-                onSelectTab = { scope.launch { pagerState.animateScrollToPage(it) } }
+                onSelectTab = { scope.launch { pagerState.animateScrollToPage(it) } },
+                onStatClick = { statDetail = it }
             )
 
             if (uiState.isRecalculatingRoute) {
@@ -262,7 +287,7 @@ fun PreviewItineraryScreen(
                         selectedDay = uiState.selectedTimelineDay,
                         isEditable = uiState.isEditable,
                         onSelectDay = onSelectTimelineDay,
-                        onEditStop = { editingStop = it },
+                        onOpenStop = { detailStop = it },
                         onAddPlaceClick = {
                             onClearAutocomplete()
                             showAddPlaceSheet = true
@@ -309,8 +334,40 @@ fun PreviewItineraryScreen(
         )
     }
 
+    detailStop?.let { stop ->
+        if (itinerary != null) {
+            StopDetailSheet(
+                stop = stop,
+                transportMode = itinerary.transportMode,
+                isEditable = uiState.isEditable,
+                onEdit = {
+                    detailStop = null
+                    editingStop = stop
+                },
+                onDismiss = { detailStop = null }
+            )
+        }
+    }
+
+    statDetail?.let { kind ->
+        if (itinerary != null) {
+            SummaryDetailSheet(itinerary = itinerary, kind = kind, onDismiss = { statDetail = null })
+        }
+    }
+
+    if (showShare && itinerary != null) {
+        val text = remember(itinerary) { ItineraryTextFormatter.plan(itinerary) }
+        ShareTextSheet(title = itinerary.title, text = text, onDismiss = { showShare = false })
+    }
+
     if (showStartConfirm && itinerary != null) {
+        val firstDay = itinerary.stops.filter { it.dayNumber == 1 }.sortedBy { it.order }
         StartTripConfirmDialog(
+            subtitle = listOfNotNull(
+                if (itinerary.totalDays > 1) "Hari 1 dari ${itinerary.totalDays}" else "Hari 1",
+                "${firstDay.size} tempat",
+                firstDay.firstOrNull()?.let { "mulai ${it.startTime.replace(':', '.')}" }
+            ).joinToString(" · "),
             tripTitle = itinerary.title,
             onConfirm = {
                 showStartConfirm = false
@@ -346,6 +403,29 @@ fun PreviewItineraryScreen(
                 TextButton(onClick = { showTitleDialog = false }) { Text("Batal") }
             }
         )
+    }
+}
+
+/** Pil "Ubah dengan AI" (warna AI) di sebelah menu lainnya. */
+@Composable
+private fun EditWithAiButton(onClick: () -> Unit) {
+    val cabs = LocalCabsColors.current
+    val press = remember { MutableInteractionSource() }
+    Surface(
+        onClick = onClick,
+        interactionSource = press,
+        shape = CircleShape,
+        color = cabs.aiContainer,
+        modifier = Modifier.pressScale(press)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = cabs.aiAccent, modifier = Modifier.size(16.dp))
+            Text("Ubah dengan AI", style = MaterialTheme.typography.labelLarge, color = cabs.onAiContainer)
+        }
     }
 }
 

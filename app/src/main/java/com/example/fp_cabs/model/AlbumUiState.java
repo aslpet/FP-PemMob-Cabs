@@ -26,6 +26,8 @@ public final class AlbumUiState {
     private final Itinerary selectedRecapItinerary;
     private final List<TripPhotoEntity> recapPhotos;
     private final int selectedRecapDay; // 0 = All
+    /** Jarak yang benar-benar ditempuh (GPS) untuk recap yang dibuka; 0 = tidak tercatat. */
+    private final double recapTraveledMeters;
 
     public AlbumUiState(
             @NonNull List<Itinerary> savedItineraries,
@@ -37,6 +39,21 @@ public final class AlbumUiState {
             @NonNull List<TripPhotoEntity> recapPhotos,
             int selectedRecapDay
     ) {
+        this(savedItineraries, finishedItineraries, previewPhotos, isLoading, errorMessage,
+                selectedRecapItinerary, recapPhotos, selectedRecapDay, 0);
+    }
+
+    public AlbumUiState(
+            @NonNull List<Itinerary> savedItineraries,
+            @NonNull List<Itinerary> finishedItineraries,
+            @NonNull Map<String, List<TripPhotoEntity>> previewPhotos,
+            boolean isLoading,
+            @Nullable String errorMessage,
+            @Nullable Itinerary selectedRecapItinerary,
+            @NonNull List<TripPhotoEntity> recapPhotos,
+            int selectedRecapDay,
+            double recapTraveledMeters
+    ) {
         this.savedItineraries = Collections.unmodifiableList(savedItineraries);
         this.finishedItineraries = Collections.unmodifiableList(finishedItineraries);
         this.previewPhotos = Collections.unmodifiableMap(previewPhotos);
@@ -45,6 +62,11 @@ public final class AlbumUiState {
         this.selectedRecapItinerary = selectedRecapItinerary;
         this.recapPhotos = Collections.unmodifiableList(recapPhotos);
         this.selectedRecapDay = selectedRecapDay;
+        this.recapTraveledMeters = recapTraveledMeters;
+    }
+
+    public double getRecapTraveledMeters() {
+        return recapTraveledMeters;
     }
 
     @NonNull

@@ -29,6 +29,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +48,8 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,9 +109,21 @@ fun AlbumScreen(
 ) {
     var itineraryToDelete by remember { mutableStateOf<Itinerary?>(null) }
     var itineraryToStart by remember { mutableStateOf<Itinerary?>(null) }
+    var selectedPlan by remember { mutableStateOf<Itinerary?>(null) }
+    var filter by rememberSaveable { mutableStateOf(AlbumFilter.ALL) }
 
     val saved = uiState.savedItineraries
     val finished = uiState.finishedItineraries
+    val ongoing = saved.filter { it.status == ItineraryStatus.IN_PROGRESS }
+    val planned = saved.filter { it.status != ItineraryStatus.IN_PROGRESS }
+    val visiblePlans = when (filter) {
+        AlbumFilter.ALL -> saved
+        AlbumFilter.PLANNED -> planned
+        AlbumFilter.ONGOING -> ongoing
+        AlbumFilter.FINISHED -> emptyList()
+    }
+    val showPlans = filter != AlbumFilter.FINISHED
+    val showMemories = filter == AlbumFilter.ALL || filter == AlbumFilter.FINISHED
 
     // Galat dari ViewModel (gagal memuat/menghapus).
     val errorMessage = uiState.errorMessage
@@ -151,21 +172,34 @@ fun AlbumScreen(
         ) {
             item(key = "header") { AlbumHeader(summary = summary) }
 
+            item(key = "filters") {
+                AlbumFilterRow(
+                    selected = filter,
+                    counts = mapOf(
+                        AlbumFilter.ALL to saved.size + finished.size,
+                        AlbumFilter.PLANNED to planned.size,
+                        AlbumFilter.ONGOING to ongoing.size,
+                        AlbumFilter.FINISHED to finished.size
+                    ),
+                    onSelect = { filter = it }
+                )
+            }
+
             if (showError) {
                 item(key = "error") {
                     AlbumErrorBanner(message = errorMessage!!, onDismiss = { dismissedError = true })
                 }
             }
 
-            item(key = "plans") {
-                SectionLabel(text = "Rencana", modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 10.dp))
+            if (showPlans) item(key = "plans") {
+                SectionLabel(
+                    text = if (filter == AlbumFilter.ONGOING) "Sedang berjalan" else "Rencana",
+                    modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 10.dp)
+                )
                 PlanStrip(
-                    plans = saved,
-                    onOpen = { item ->
-                        // Trip yang sedang berjalan langsung dibuka lagi; rencana dibuka di preview.
-                        if (item.status == ItineraryStatus.IN_PROGRESS) onStartOrResumeTrip(item.id)
-                        else onOpenPreview(item.id)
-                    },
+                    plans = visiblePlans,
+                    // Ketuk membuka popup ringkas: lihat detail, atau geser untuk mulai/lanjutkan.
+                    onOpen = { item -> selectedPlan = item },
                     onPreview = { onOpenPreview(it.id) },
                     onStart = { item ->
                         // Melanjutkan tidak perlu konfirmasi; memulai tidak bisa dibatalkan.
@@ -177,7 +211,9 @@ fun AlbumScreen(
                 )
             }
 
-            if (finished.isEmpty()) {
+            if (!showMemories) {
+                // Filter Rencana/Berjalan: kenangan disembunyikan.
+            } else if (finished.isEmpty()) {
                 item(key = "finished-hint") {
                     Text(
                         text = "Foto dari perjalanan yang sudah selesai akan muncul di sini",
@@ -197,6 +233,21 @@ fun AlbumScreen(
                 }
             }
         }
+    }
+
+    selectedPlan?.let { plan ->
+        AlbumTripSheet(
+            itinerary = plan,
+            onViewDetail = {
+                selectedPlan = null
+                onOpenPreview(plan.id)
+            },
+            onStartOrResume = {
+                selectedPlan = null
+                onStartOrResumeTrip(plan.id)
+            },
+            onDismiss = { selectedPlan = null }
+        )
     }
 
     itineraryToStart?.let { target ->
@@ -294,6 +345,47 @@ private fun AlbumSkeleton() {
                     )
                 }
             }
+        }
+    }
+}
+
+enum class AlbumFilter(val label: String) {
+    ALL("Semua"),
+    PLANNED("Rencana"),
+    ONGOING("Berjalan"),
+    FINISHED("Selesai")
+}
+
+/** Chip filter Semua/Rencana/Berjalan/Selesai; kategori kosong disembunyikan (kecuali yang dipilih). */
+@Composable
+private fun AlbumFilterRow(
+    selected: AlbumFilter,
+    counts: Map<AlbumFilter, Int>,
+    onSelect: (AlbumFilter) -> Unit
+) {
+    val options = AlbumFilter.entries.filter { it == AlbumFilter.ALL || it == selected || (counts[it] ?: 0) > 0 }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+    ) {
+        items(options, key = { it.name }) { option ->
+            val isSelected = option == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(option) },
+                label = {
+                    Text(
+                        text = "${option.label} ${counts[option] ?: 0}",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
         }
     }
 }
@@ -515,24 +607,27 @@ private fun TripMemorySection(
     Column(modifier = Modifier.padding(top = 24.dp)) {
         TripMemoryHeader(itinerary = itinerary, onOpenRecap = openFromFirst, onDelete = onDelete)
         Spacer(modifier = Modifier.height(12.dp))
+        val listState = rememberLazyListState()
         LazyRow(
+            state = listState,
+            flingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start),
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (photos.isEmpty()) {
-                // Tanpa foto di HP ini: tampilkan rutenya supaya kartu tidak kosong.
-                item(key = "route") {
-                    RouteThumbnail(
-                        itinerary = itinerary,
-                        modifier = Modifier
-                            .sharedContainer(heroKey, MaterialTheme.shapes.large)
-                            .width(MemoryCardWidth)
-                            .height(MemoryCardHeight)
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable(onClickLabel = "Buka recap", onClick = openFromFirst)
-                    )
-                }
-            } else {
+            // Halaman pertama selalu peta rute, lalu foto-foto perjalanan.
+            item(key = "route") {
+                RouteThumbnail(
+                    itinerary = itinerary,
+                    modifier = Modifier
+                        // Tanpa foto, peta inilah yang menjadi sampul Recap.
+                        .sharedContainer(if (photos.isEmpty()) heroKey else null, MaterialTheme.shapes.large)
+                        .width(MemoryCardWidth)
+                        .height(MemoryCardHeight)
+                        .clip(MaterialTheme.shapes.large)
+                        .clickable(onClickLabel = "Buka recap", onClick = openFromFirst)
+                )
+            }
+            if (photos.isNotEmpty()) {
                 itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
                     val isSource = photo.id == sourcePhotoId || (sourcePhotoId == NoSourcePhoto && index == 0)
                     MemoryPhotoCard(
@@ -587,6 +682,37 @@ private fun TripMemorySection(
                         )
                     }
                 }
+            }
+        }
+        // Titik indikator: peta + tiap foto (kartu "Lihat recap" tidak dihitung).
+        val pageCount = 1 + photos.size
+        if (pageCount > 1) {
+            val current by remember(pageCount) {
+                derivedStateOf { listState.firstVisibleItemIndex.coerceAtMost(pageCount - 1) }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .semantics { contentDescription = "Kartu ${current + 1} dari $pageCount" },
+            ) {
+                Spacer(Modifier.weight(1f))
+                repeat(pageCount) { i ->
+                    val selected = i == current
+                    val width by animateDpAsState(if (selected) 18.dp else 6.dp, label = "memory_dot")
+                    Box(
+                        modifier = Modifier
+                            .height(6.dp)
+                            .width(width)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary else LocalCabsColors.current.outlineStrong,
+                                CircleShape
+                            )
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
         }
     }

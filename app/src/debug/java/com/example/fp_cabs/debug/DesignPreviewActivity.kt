@@ -98,7 +98,7 @@ class DesignPreviewActivity : ComponentActivity() {
                         onNavigateBack = {}, onSelectTimelineDay = {}, onSelectMapDay = {}, onUpdateTitle = {},
                         onUpdateStop = { _, _, _, _, _ -> }, onMoveStop = { _, _ -> }, onDeleteStop = {},
                         onSearchPlaces = {}, onClearAutocomplete = {}, onAddPlace = { _, _ -> },
-                        onSaveClick = {}, onStartOrResumeClick = {}, onClearError = {}
+                        onSaveClick = {}, onStartOrResumeClick = {}, onClearError = {}, onEditWithAi = {}
                     )
                     "triploading" -> ActiveTripScreen(
                         uiState = TripUiState(null, null, emptyList(), null, null, 0f, "", "", 0.0, 0, 0, false, false, true, null),
@@ -189,7 +189,7 @@ private fun ItineraryPreview(editStop: Boolean) {
         onNavigateBack = {}, onSelectTimelineDay = {}, onSelectMapDay = {}, onUpdateTitle = {},
         onUpdateStop = { _, _, _, _, _ -> }, onMoveStop = { _, _ -> }, onDeleteStop = {},
         onSearchPlaces = {}, onClearAutocomplete = {}, onAddPlace = { _, _ -> },
-        onSaveClick = {}, onStartOrResumeClick = {}, onClearError = {}
+        onSaveClick = {}, onStartOrResumeClick = {}, onClearError = {}, onEditWithAi = {}
     )
     if (editStop) {
         EditStopBottomSheet(

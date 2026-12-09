@@ -7,6 +7,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
+import com.example.fp_cabs.data.local.TraveledDistanceStore;
 import com.example.fp_cabs.data.local.TripPhotoEntity;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
@@ -31,6 +32,7 @@ public final class AlbumViewModel extends ViewModel {
     private final ItineraryRepository itineraryRepository;
     private final PhotoRepository photoRepository;
     private final AppExecutors executors;
+    private final TraveledDistanceStore traveledStore;
 
     private final MutableLiveData<AlbumUiState> uiState = new MutableLiveData<>(
             new AlbumUiState(
@@ -70,8 +72,10 @@ public final class AlbumViewModel extends ViewModel {
             @NonNull AuthRepository authRepository,
             @NonNull ItineraryRepository itineraryRepository,
             @NonNull PhotoRepository photoRepository,
-            @NonNull AppExecutors executors
+            @NonNull AppExecutors executors,
+            @NonNull TraveledDistanceStore traveledStore
     ) {
+        this.traveledStore = traveledStore;
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
         this.photoRepository = photoRepository;
@@ -224,7 +228,8 @@ public final class AlbumViewModel extends ViewModel {
                 error,
                 recapItinerary != null ? recapItinerary.copy() : null,
                 new ArrayList<>(recapPhotos),
-                recapDayFilter
+                recapDayFilter,
+                recapItinerary != null ? traveledStore.getTotalMeters(recapItinerary.getId()) : 0
         ));
     }
 

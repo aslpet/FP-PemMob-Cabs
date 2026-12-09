@@ -278,6 +278,11 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                         val chatState by chatVm.uiState.observeAsState()
                         val navPreviewEvent by chatVm.navigateToPreviewEvent.observeAsState()
 
+                        // "Ubah dengan AI" dari layar Rencana: mulai chat dengan itinerary tersebut.
+                        LaunchedEffect(Unit) {
+                            AiEditHandoff.take()?.let { chatVm.startFromItinerary(it) }
+                        }
+
                         LaunchedEffect(navPreviewEvent) {
                             val itineraryId = navPreviewEvent?.getContentIfNotHandled() ?: return@LaunchedEffect
                             navController.navigate(Screen.Preview.createRoute(itineraryId))
@@ -391,7 +396,16 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                         onAddPlace = { place, day -> previewVm.addPlaceAsStop(place, day) },
                                         onSaveClick = { previewVm.saveItinerary() },
                                         onStartOrResumeClick = { previewVm.startOrResumeTrip() },
-                                        onClearError = { previewVm.clearError() }
+                                        onClearError = { previewVm.clearError() },
+                                        onEditWithAi = {
+                                            state.itinerary?.let { source ->
+                                                AiEditHandoff.put(source)
+                                                navController.navigate(Screen.Planner.route) {
+                                                    popUpTo(Screen.Planner.route) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -424,6 +438,7 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                 onManualArrived = { tripVm.markArrivedManual() },
                                 onConfirmStopDone = { tripVm.confirmStopDoneAndNext() },
                                 onSkipStop = { tripVm.skipCurrentStop() },
+                                onSkipUpcomingStop = { tripVm.skipStop(it) },
                                 onOpenDelayDialog = { tripVm.openDelayDialogManual() },
                                 onShiftSchedule = { tripVm.shiftScheduleAndReroute(it) },
                                 onRequestAiReplan = { tripVm.requestAiReplan() },
@@ -438,9 +453,13 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                     }
                                 },
                                 onNavigateRecap = { id ->
-                                    navController.navigate(Screen.Recap.createRoute(id)) {
-                                        popUpTo(Screen.Album.route) { inclusive = false }
+                                    // Album dulu (menggantikan Active Trip yang sudah selesai), baru Recap,
+                                    // supaya Back dari Recap kembali ke Album, bukan ke Active Trip.
+                                    navController.navigate(Screen.Album.route) {
+                                        popUpTo(Screen.Planner.route) { inclusive = false }
+                                        launchSingleTop = true
                                     }
+                                    navController.navigate(Screen.Recap.createRoute(id))
                                 }
                             )
                         }
