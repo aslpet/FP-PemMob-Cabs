@@ -3,9 +3,13 @@ package com.example.fp_cabs.ui.chat
 import com.example.fp_cabs.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
@@ -16,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,6 +114,29 @@ fun ChatPlannerScreen(
 ) {
     val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
+
+    // Input suara: memakai pengenal suara bawaan HP (bahasa Indonesia). Hasilnya masuk ke kolom
+    // teks dulu supaya bisa dicek/diedit sebelum dikirim. Tidak perlu izin mikrofon di aplikasi ini.
+    val speechIntent = remember {
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Ceritakan rencana perjalananmu")
+        }
+    }
+    val voiceAvailable = remember { speechIntent.resolveActivity(context.packageManager) != null }
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+            .orEmpty()
+        if (spoken.isNotEmpty()) {
+            val combined = if (inputText.isBlank()) spoken else inputText.trimEnd() + " " + spoken
+            inputText = combined.replaceFirstChar { it.uppercase() }
+        }
+    }
     var showResetDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -279,7 +308,10 @@ fun ChatPlannerScreen(
                     val toSend = inputText
                     inputText = ""
                     onSendMessage(toSend)
-                }
+                },
+                onVoice = if (voiceAvailable && !isBusy) {
+                    { runCatching { voiceLauncher.launch(speechIntent) } }
+                } else null
             )
         }
 
@@ -659,7 +691,9 @@ private fun ChatInputBar(
     value: String,
     onValueChange: (String) -> Unit,
     sendEnabled: Boolean,
-    onSend: () -> Unit
+    onSend: () -> Unit,
+    /** null = HP tidak punya pengenal suara; tombol mikrofon tidak ditampilkan. */
+    onVoice: (() -> Unit)? = null
 ) {
     // Figma: input bar — pill surface 28 dp, teks mulai 18 dp, tombol kirim bulat 44 dp.
     Surface(
@@ -703,19 +737,46 @@ private fun ChatInputBar(
                     }
                 }
             )
-            FilledIconButton(
-                onClick = onSend,
-                enabled = sendEnabled,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_send),
-                    contentDescription = "Kirim pesan",
-                    modifier = Modifier.size(20.dp)
-                )
+            // Kolom kosong: tombol mikrofon. Sudah ada teks: tombol kirim (pola aplikasi chat umumnya).
+            val showMic = onVoice != null && value.isBlank()
+            AnimatedContent(
+                targetState = showMic,
+                transitionSpec = {
+                    (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.8f)) togetherWith
+                        (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f))
+                },
+                label = "send_or_mic"
+            ) { mic ->
+                if (mic) {
+                    FilledIconButton(
+                        onClick = { onVoice?.invoke() },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = "Bicara ke AI",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    FilledIconButton(
+                        onClick = onSend,
+                        enabled = sendEnabled,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_send),
+                            contentDescription = "Kirim pesan",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
     }
