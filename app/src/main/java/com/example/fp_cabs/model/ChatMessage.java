@@ -20,6 +20,7 @@ public final class ChatMessage {
     private final String text;
     private final List<String> quickReplies;
     private final long timestamp;
+    private final List<AiQuestion> questions;
 
     public ChatMessage(
             @NonNull String id,
@@ -28,6 +29,20 @@ public final class ChatMessage {
             @Nullable List<String> quickReplies,
             long timestamp
     ) {
+        this(id, role, text, quickReplies, timestamp, null);
+    }
+
+    public ChatMessage(
+            @NonNull String id,
+            @NonNull Role role,
+            @NonNull String text,
+            @Nullable List<String> quickReplies,
+            long timestamp,
+            @Nullable List<AiQuestion> questions
+    ) {
+        this.questions = questions != null
+                ? Collections.unmodifiableList(questions)
+                : Collections.emptyList();
         this.id = id;
         this.role = role;
         this.text = text;
@@ -59,5 +74,11 @@ public final class ChatMessage {
 
     public long getTimestamp() {
         return timestamp;
+    }
+
+    /** Pertanyaan pilihan dari AI di pesan ini (kartu tanya-jawab). */
+    @NonNull
+    public List<AiQuestion> getQuestions() {
+        return questions;
     }
 }

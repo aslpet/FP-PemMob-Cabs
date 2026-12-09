@@ -5,6 +5,7 @@ import androidx.annotation.Nullable;
 
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.domain.PlaceCategory;
+import com.example.fp_cabs.model.AiQuestion;
 import com.example.fp_cabs.model.AiChatResponse;
 import com.example.fp_cabs.model.ChatMessage;
 import com.example.fp_cabs.model.Itinerary;
@@ -96,11 +97,12 @@ public final class GeminiApiClient {
                         todayContext() +
                         "Aturan percakapan 3 tahap:\n" +
                         "1. Tahap 1: Pastikan 3 informasi utama terkumpul: Kapan (tanggal/jam/berapa hari), Di mana (kota/kawasan), dan Ngapain (aktivitas/tujuan). Jika belum lengkap, tanyakan dengan ramah.\n" +
-                        "2. Tahap 2: Begitu 3 informasi utama terkumpul, berikan gambaran saran rencana awal yang ringkas, lalu ajukan 2-4 pertanyaan personalisasi yang adaptif & relevan (misal budget, moda transport, mood/pace, titik awal, kuliner/pantangan, atau teman perjalanan) — jangan kaku seperti checklist.\n" +
+                        "2. Tahap 2: Begitu 3 informasi utama terkumpul, berikan gambaran saran rencana awal yang ringkas, lalu ajukan 1-3 pertanyaan personalisasi yang adaptif & relevan (misal budget, moda transport, mood/pace, kuliner/pantangan, atau teman perjalanan) — jangan kaku seperti checklist.\n" +
+                        "Pertanyaan pilihan WAJIB lewat field questions, bukan ditulis di replyText: tiap pertanyaan punya header (label 1-2 kata, maks 14 huruf, mis. \"Budget\"), question (kalimat tanya singkat), options (2-4 jawaban singkat yang saling berbeda, tanpa \"Lainnya\" karena aplikasi menambahkannya sendiri), dan multiSelect (true kalau boleh pilih lebih dari satu, mis. jenis kuliner). replyText cukup berisi saran ringkas + ajakan menjawab kartu pertanyaan. Kalau ada questions, kosongkan quickReplies. Jangan tanyakan lagi hal yang sudah dijawab pengguna.\n" +
                         "3. Tahap 3: Layani revisi pengguna. Set readyToFinalize=true HANYA setelah 3 informasi utama terkumpul DAN kamu sudah memberi saran awal.\n" +
                         "Set suggestGpsStartPoint=true jika menanyakan titik awal keberangkatan relevan.\n" +
                         "Selalu kembalikan JSON murni dengan format:\n" +
-                        "{\"replyText\":\"...\",\"quickReplies\":[\"...\"],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
+                        "{\"replyText\":\"...\",\"quickReplies\":[\"...\"],\"questions\":[{\"header\":\"...\",\"question\":\"...\",\"options\":[\"...\"],\"multiSelect\":false}],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
 
                 JsonObject body = new JsonObject();
                 body.add("systemInstruction", buildTextPartObject(systemPrompt));
@@ -320,10 +322,40 @@ public final class GeminiApiClient {
             }
             boolean suggestGps = obj.has("suggestGpsStartPoint") && obj.get("suggestGpsStartPoint").getAsBoolean();
             boolean ready = obj.has("readyToFinalize") && obj.get("readyToFinalize").getAsBoolean();
-            return new AiChatResponse(reply, quickReplies, suggestGps, ready);
+            List<AiQuestion> questions = parseQuestions(obj);
+            // Kartu pertanyaan menggantikan tombol balasan cepat supaya tidak ada dua cara menjawab.
+            if (!questions.isEmpty()) quickReplies.clear();
+            return new AiChatResponse(reply, quickReplies, suggestGps, ready, questions);
         } catch (Exception ignored) {
             return new AiChatResponse(cleaned, null, false, false);
         }
+    }
+
+    @NonNull
+    private static List<AiQuestion> parseQuestions(@NonNull JsonObject obj) {
+        List<AiQuestion> result = new ArrayList<>();
+        if (!obj.has("questions") || !obj.get("questions").isJsonArray()) return result;
+        for (JsonElement el : obj.getAsJsonArray("questions")) {
+            if (!el.isJsonObject()) continue;
+            JsonObject q = el.getAsJsonObject();
+            List<String> options = new ArrayList<>();
+            if (q.has("options") && q.get("options").isJsonArray()) {
+                for (JsonElement o : q.getAsJsonArray("options")) {
+                    if (o.isJsonPrimitive()) options.add(o.getAsString());
+                }
+            }
+            boolean multi = q.has("multiSelect") && q.get("multiSelect").isJsonPrimitive()
+                    && q.get("multiSelect").getAsBoolean();
+            AiQuestion parsed = AiQuestion.sanitize(
+                    getStringOrDefault(q, "header", ""),
+                    getStringOrDefault(q, "question", ""),
+                    options,
+                    multi
+            );
+            if (parsed != null) result.add(parsed);
+            if (result.size() == AiQuestion.MAX_QUESTIONS) break;
+        }
+        return result;
     }
 
     @NonNull
@@ -461,7 +493,17 @@ public final class GeminiApiClient {
             turn.addProperty("role", msg.getRole() == ChatMessage.Role.USER ? "user" : "model");
             JsonArray parts = new JsonArray();
             JsonObject part = new JsonObject();
-            part.addProperty("text", msg.getText());
+            String text = msg.getText();
+            // Pertanyaan kartu tidak ada di replyText; sertakan supaya AI tahu apa yang sudah ditanyakan.
+            if (!msg.getQuestions().isEmpty()) {
+                StringBuilder sb = new StringBuilder(text).append("\n\n[Pertanyaan yang diajukan:");
+                for (AiQuestion q : msg.getQuestions()) {
+                    sb.append("\n- ").append(q.getHeader()).append(": ").append(q.getQuestion())
+                            .append(" (").append(String.join(" / ", q.getOptions())).append(")");
+                }
+                text = sb.append("]").toString();
+            }
+            part.addProperty("text", text);
             parts.add(part);
             turn.add("parts", parts);
             contents.add(turn);

@@ -153,7 +153,8 @@ public final class ChatPlannerViewModel extends ViewModel {
                         ChatMessage.Role.MODEL,
                         response.getReplyText(),
                         response.getQuickReplies(),
-                        System.currentTimeMillis()
+                        System.currentTimeMillis(),
+                        response.getQuestions()
                 ));
                 currentQuickReplies = response.getQuickReplies();
                 suggestGps = response.isSuggestGpsStartPoint() || suggestGps;

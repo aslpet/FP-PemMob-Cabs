@@ -14,6 +14,7 @@ public final class AiChatResponse {
     private final List<String> quickReplies;
     private final boolean suggestGpsStartPoint;
     private final boolean readyToFinalize;
+    private final List<AiQuestion> questions;
 
     public AiChatResponse(
             @NonNull String replyText,
@@ -21,6 +22,19 @@ public final class AiChatResponse {
             boolean suggestGpsStartPoint,
             boolean readyToFinalize
     ) {
+        this(replyText, quickReplies, suggestGpsStartPoint, readyToFinalize, null);
+    }
+
+    public AiChatResponse(
+            @NonNull String replyText,
+            @Nullable List<String> quickReplies,
+            boolean suggestGpsStartPoint,
+            boolean readyToFinalize,
+            @Nullable List<AiQuestion> questions
+    ) {
+        this.questions = questions != null
+                ? Collections.unmodifiableList(questions)
+                : Collections.emptyList();
         this.replyText = replyText;
         this.quickReplies = quickReplies != null
                 ? Collections.unmodifiableList(quickReplies)
@@ -45,5 +59,11 @@ public final class AiChatResponse {
 
     public boolean isReadyToFinalize() {
         return readyToFinalize;
+    }
+
+    /** Pertanyaan pilihan untuk kartu tanya-jawab; kosong kalau AI tidak bertanya. */
+    @NonNull
+    public List<AiQuestion> getQuestions() {
+        return questions;
     }
 }

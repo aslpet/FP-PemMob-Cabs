@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.fp_cabs.CabsApp
 import com.example.fp_cabs.R
 import com.example.fp_cabs.data.local.TripPhotoEntity
@@ -72,6 +76,7 @@ class DesignPreviewActivity : ComponentActivity() {
                     "planner" -> WithNavBar("planner") { ChatPreview(it, SampleData.welcomeChat()) }
                     "chat" -> WithNavBar("planner") { ChatPreview(it, SampleData.readyChat(finalizing = false)) }
                     "finalize" -> WithNavBar("planner") { ChatPreview(it, SampleData.readyChat(finalizing = true)) }
+                    "questions" -> WithNavBar("planner") { QuestionsPreview(it) }
                     "foundation" -> FoundationPreview()
                     "itinerary" -> ItineraryPreview(editStop = false)
                     "editstop" -> ItineraryPreview(editStop = true)
@@ -147,6 +152,18 @@ private fun WithNavBar(active: String, content: @Composable (PaddingValues) -> U
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { FloatingNavBar(items = items, currentRoute = active, onItemClick = {}) },
         content = content
+    )
+}
+
+@Composable
+private fun QuestionsPreview(padding: PaddingValues) {
+    // Jawaban yang dikirim kartu ditambahkan sebagai pesan pengguna, supaya hasilnya terlihat.
+    var state by remember { mutableStateOf(SampleData.questionChat()) }
+    ChatPlannerScreen(
+        uiState = state,
+        onSendMessage = { text -> state = SampleData.questionChat(answer = text) },
+        onUseGpsStartPoint = {}, onFinalizeItinerary = {}, onResetChat = {}, onClearError = {}, onRetry = {},
+        outerPadding = padding
     )
 }
 
@@ -334,6 +351,23 @@ private object SampleData {
             "Besok seharian di Surabaya, mau kulineran",
             "Weekend 2 hari di Yogyakarta, budget 1 juta",
             "Sehari keliling Kota Malang naik motor"
+        )
+    )
+
+    fun questionChat(answer: String? = null) = chat(
+        messages = listOfNotNull(
+            msg("u1", ChatMessage.Role.USER, "Besok seharian di Surabaya, mau kulineran"),
+            ChatMessage(
+                "a1", ChatMessage.Role.MODEL,
+                "Siap! Gambaran awalnya: sarapan rawon, siang lontong balap, sore jajan di Pasar Atom. Biar pas, jawab beberapa pertanyaan ini dulu ya.",
+                null, 0L,
+                listOf(
+                    com.example.fp_cabs.model.AiQuestion("Budget", "Budget per orang kira-kira berapa?", listOf("Hemat (< 150 rb)", "Sedang (150–300 rb)", "Bebas"), false),
+                    com.example.fp_cabs.model.AiQuestion("Kuliner", "Jenis makanan yang paling kamu suka?", listOf("Pedas", "Manis", "Gurih/berkuah", "Jajanan pasar"), true),
+                    com.example.fp_cabs.model.AiQuestion("Transportasi", "Naik apa selama di Surabaya?", listOf("Motor", "Mobil", "Ojek/taksi online"), false)
+                )
+            ),
+            answer?.let { msg("u2", ChatMessage.Role.USER, it) }
         )
     )
 

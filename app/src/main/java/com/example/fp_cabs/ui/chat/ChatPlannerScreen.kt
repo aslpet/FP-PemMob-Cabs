@@ -234,15 +234,28 @@ fun ChatPlannerScreen(
                             val showGpsOption = isLatest &&
                                 uiState.isSuggestGpsStartPoint() &&
                                 uiState.startPointLabel == null
-                            AiMessageBubble(
-                                messageId = msg.id,
-                                text = msg.text,
-                                maxWidth = aiBubbleMaxWidth,
-                                quickReplies = if (isLatest) uiState.quickReplies else emptyList(),
-                                showGpsOption = showGpsOption,
-                                onQuickReply = onSendMessage,
-                                onGpsOption = requestGpsStartPoint
-                            )
+                            // Kartu pertanyaan hanya untuk balasan AI terakhir yang belum dijawab.
+                            val showQuestions = index == lastIndex && msg.questions.isNotEmpty()
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AiMessageBubble(
+                                    messageId = msg.id,
+                                    text = msg.text,
+                                    maxWidth = aiBubbleMaxWidth,
+                                    quickReplies = if (isLatest && !showQuestions) uiState.quickReplies else emptyList(),
+                                    showGpsOption = showGpsOption,
+                                    onQuickReply = onSendMessage,
+                                    onGpsOption = requestGpsStartPoint
+                                )
+                                if (showQuestions) {
+                                    AiQuestionCard(
+                                        messageId = msg.id,
+                                        questions = msg.questions,
+                                        enabled = !isBusy && !isLocating,
+                                        onSubmit = onSendMessage,
+                                        modifier = Modifier.staggeredAppear(key = "${msg.id}_questions", index = 1)
+                                    )
+                                }
+                            }
                         }
                     }
 
