@@ -9,6 +9,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
+import com.example.fp_cabs.data.local.TraveledDistanceStore;
 import com.example.fp_cabs.data.local.TripPhotoEntity;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
 import com.example.fp_cabs.data.remote.TomTomApiClient;
@@ -16,6 +17,7 @@ import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
 import com.example.fp_cabs.domain.GeoGeometryUtils;
+import com.example.fp_cabs.domain.TravelDistanceAccumulator;
 import com.example.fp_cabs.domain.TripNavigationEngine;
 import com.example.fp_cabs.model.DayRoute;
 import com.example.fp_cabs.model.GeocodedPlace;
@@ -52,7 +54,16 @@ public final class ActiveTripViewModel extends ViewModel {
     private final TomTomApiClient tomTomClient;
     private final GeminiApiClient geminiClient;
     private final AppExecutors executors;
+    private final TraveledDistanceStore traveledStore;
     private final TripNavigationEngine engine = new TripNavigationEngine();
+    private final TravelDistanceAccumulator distanceAccumulator = new TravelDistanceAccumulator();
+
+    /** Jeda minimum sebelum mencoba lagi mengambil rute yang sebelumnya gagal (rute masih kosong). */
+    private static final long EMPTY_ROUTE_RETRY_MS = 30_000L;
+    private long lastRouteRequestMs = 0L;
+    private boolean routeRequestInFlight = false;
+    /** Naik setiap kali rute diminta; hasil permintaan lama yang datang terlambat diabaikan. */
+    private int routeRequestSeq = 0;
 
     private final MutableLiveData<TripUiState> uiState = new MutableLiveData<>(
             new TripUiState(null, null, Collections.emptyList(), null, null, 0f, "[]", "[]", 0.0, 0, 0, false, false, true, null)
@@ -90,8 +101,10 @@ public final class ActiveTripViewModel extends ViewModel {
             @NonNull CompassSensorManager compassManager,
             @NonNull TomTomApiClient tomTomClient,
             @NonNull GeminiApiClient geminiClient,
+            @NonNull TraveledDistanceStore traveledStore,
             @NonNull AppExecutors executors
     ) {
+        this.traveledStore = traveledStore;
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
         this.photoRepository = photoRepository;
@@ -175,7 +188,13 @@ public final class ActiveTripViewModel extends ViewModel {
             return;
         }
 
-        if ("[]".equals(activeRoutePolyline)) {
+        accumulateTraveledDistance(location);
+
+        // Rute masih kosong (mis. permintaan sebelumnya gagal karena offline): coba lagi, tapi
+        // jangan di setiap update GPS. Tanpa jeda ini, API routing dibanjiri tiap ±2,5 detik.
+        long now = System.currentTimeMillis();
+        if ("[]".equals(activeRoutePolyline) && !routeRequestInFlight
+                && now - lastRouteRequestMs >= EMPTY_ROUTE_RETRY_MS) {
             recomputeActiveRouteFromUserOrDay();
         }
 
@@ -208,6 +227,17 @@ public final class ActiveTripViewModel extends ViewModel {
             tripEvents.setValue(new OneTimeEvent<>(TripEvent.delay(eval.lateMinutes)));
         }
         publishState(false, false, false, null);
+    }
+
+    private void accumulateTraveledDistance(@NonNull Location location) {
+        if (workingItinerary == null) return;
+        float accuracy = location.hasAccuracy() ? location.getAccuracy() : -1f;
+        double added = distanceAccumulator.accept(
+                location.getLatitude(), location.getLongitude(), accuracy, location.getTime()
+        );
+        if (added > 0) {
+            traveledStore.add(workingItinerary.getId(), workingItinerary.getCurrentDayNumber(), added);
+        }
     }
 
     public void markArrivedManual() {
@@ -358,6 +388,7 @@ public final class ActiveTripViewModel extends ViewModel {
     public void continueToNextDay() {
         if (workingItinerary == null) return;
         engine.moveToNextDay(workingItinerary);
+        distanceAccumulator.reset();
         persistWorkingItinerary();
         recomputeActiveRouteFromUserOrDay();
         attachStopPhotoObserver();
@@ -425,11 +456,16 @@ public final class ActiveTripViewModel extends ViewModel {
         waypoints.add(new double[]{fromLat, fromLng});
         waypoints.add(new double[]{targetStop.getLat(), targetStop.getLng()});
 
+        final int seq = ++routeRequestSeq;
+        routeRequestInFlight = true;
+        lastRouteRequestMs = System.currentTimeMillis();
         publishState(true, false, false, null);
         executors.io().execute(() -> {
             try {
                 RouteResult route = tomTomClient.fetchRoute(waypoints, mode);
                 executors.runOnMain(() -> {
+                    if (seq != routeRequestSeq) return; // sudah ada permintaan yang lebih baru
+                    routeRequestInFlight = false;
                     activeRoutePolyline = route.getEncodedPolyline();
                     activeRoutePoints = route.getCoordinates();
                     distanceToActiveMeters = route.getTotalDistanceMeters();
@@ -437,7 +473,11 @@ public final class ActiveTripViewModel extends ViewModel {
                     publishState(false, false, false, null);
                 });
             } catch (Exception ignored) {
-                executors.runOnMain(() -> publishState(false, false, false, null));
+                executors.runOnMain(() -> {
+                    if (seq != routeRequestSeq) return;
+                    routeRequestInFlight = false;
+                    publishState(false, false, false, null);
+                });
             }
         });
     }
@@ -489,6 +529,8 @@ public final class ActiveTripViewModel extends ViewModel {
                 ? copy.getDayRoutes().get(String.valueOf(copy.getCurrentDayNumber()))
                 : null;
         String dayPolyline = dr != null ? dr.getEncodedPolyline() : "[]";
+        double traveledDay = copy != null ? traveledStore.getDayMeters(copy.getId(), copy.getCurrentDayNumber()) : 0.0;
+        double traveledTotal = copy != null ? traveledStore.getTotalMeters(copy.getId()) : 0.0;
 
         uiState.setValue(new TripUiState(
                 copy,
@@ -505,7 +547,9 @@ public final class ActiveTripViewModel extends ViewModel {
                 isRerouting,
                 isAiReplanning,
                 isLoading,
-                error
+                error,
+                traveledDay,
+                traveledTotal
         ));
     }
 

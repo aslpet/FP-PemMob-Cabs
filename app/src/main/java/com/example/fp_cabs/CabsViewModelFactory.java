@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
+import com.example.fp_cabs.data.local.TraveledDistanceStore;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
 import com.example.fp_cabs.data.remote.TomTomApiClient;
 import com.example.fp_cabs.data.repository.AuthRepository;
@@ -37,6 +38,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     private final LocationTracker locationTracker;
     private final PlaceNameResolver placeNameResolver;
     private final CompassSensorManager compassSensorManager;
+    private final TraveledDistanceStore traveledDistanceStore;
     private final AppExecutors executors;
 
     public CabsViewModelFactory(
@@ -51,8 +53,10 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
             @NonNull LocationTracker locationTracker,
             @NonNull PlaceNameResolver placeNameResolver,
             @NonNull CompassSensorManager compassSensorManager,
+            @NonNull TraveledDistanceStore traveledDistanceStore,
             @NonNull AppExecutors executors
     ) {
+        this.traveledDistanceStore = traveledDistanceStore;
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
         this.photoRepository = photoRepository;
@@ -89,6 +93,7 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
                     compassSensorManager,
                     tomTomApiClient,
                     geminiApiClient,
+                    traveledDistanceStore,
                     executors
             );
         }

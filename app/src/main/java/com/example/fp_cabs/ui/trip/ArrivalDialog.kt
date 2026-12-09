@@ -46,7 +46,9 @@ fun ArrivalDialog(
     photoCountForStop: Int,
     onTakePhotoClick: () -> Unit,
     onContinueClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** Teks tombol lanjut; untuk tempat terakhir: "Selesaikan hari 1" / "Selesaikan perjalanan". */
+    continueLabel: String = "Lanjut ke destinasi berikutnya"
 ) {
     val context = LocalContext.current
     val cabsColors = LocalCabsColors.current
@@ -129,7 +131,7 @@ fun ArrivalDialog(
                 },
                 onClick = onTakePhotoClick
             )
-            CabsOutlinedButton(text = "Lanjut ke Destinasi Berikutnya", onClick = onContinueClick)
+            CabsOutlinedButton(text = continueLabel, onClick = onContinueClick)
         }
     }
 }

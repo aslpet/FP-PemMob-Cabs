@@ -95,9 +95,56 @@ private const val FOLLOW_MIN_BEARING_DEG = 3.0
 /** Jarak tepi saat membingkai semua destinasi, di luar [contentPadding]. */
 private val BOUNDS_MARGIN = 40.dp
 
+/** Zoom minimum saat memusatkan peta ke satu tempat lewat [MapController.focus]. */
+private const val FOCUS_MIN_ZOOM = 15.0
+
+/**
+ * Perintah kamera dari luar peta: tombol zoom dan "tunjukkan tempat ini". Buat dengan
+ * [rememberMapController] lalu berikan ke [MapLibreMapView]. Semua perintah dianggap tindakan
+ * pengguna, jadi peta tidak membingkai ulang semua destinasi setelahnya.
+ */
+class MapController internal constructor() {
+    internal var map: MapLibreMap? = null
+    internal var paddingPx: DoubleArray = DoubleArray(4)
+    internal var onManualCamera: () -> Unit = {}
+
+    fun zoomIn() = zoomBy(1.0)
+
+    fun zoomOut() = zoomBy(-1.0)
+
+    private fun zoomBy(delta: Double) {
+        val m = map ?: return
+        onManualCamera()
+        m.animateCamera(CameraUpdateFactory.zoomTo((m.cameraPosition.zoom + delta).coerceIn(2.0, 20.0)), 250)
+    }
+
+    /**
+     * Memusatkan peta ke titik; zoom dinaikkan ke [FOCUS_MIN_ZOOM] kalau masih terlalu jauh.
+     * @param bottomPaddingPx ganti padding bawah, mis. saat bottom sheet sedang terbuka lebih tinggi.
+     */
+    fun focus(lat: Double, lng: Double, bottomPaddingPx: Double? = null) {
+        val m = map ?: return
+        if (lat == 0.0 && lng == 0.0) return
+        onManualCamera()
+        val p = paddingPx
+        val position = CameraPosition.Builder()
+            .target(LatLng(lat, lng))
+            .zoom(maxOf(m.cameraPosition.zoom, FOCUS_MIN_ZOOM))
+            .padding(p[0], p[1], p[2], bottomPaddingPx ?: p[3])
+            .build()
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(position), 500)
+    }
+}
+
+@Composable
+fun rememberMapController(): MapController = remember { MapController() }
+
 /** Status kamera yang tidak perlu memicu recomposition. */
 private class CameraTracker {
-    var boundsKey = ""
+    var stopsKey = ""
+    var fitExtrasKey = ""
+    /** Pengguna sudah menggeser/zoom/memusatkan sendiri sejak pembingkaian terakhir. */
+    var userMoved = false
     var wasFollowing = false
     var recenterTrigger = 0
     var followLat = Double.NaN
@@ -111,6 +158,8 @@ private class CameraTracker {
  *   Kamera memusatkan dan membingkai di area yang masih terlihat.
  * @param onUserGesture dipanggil saat pengguna menggeser, mencubit, atau memutar peta.
  *   Layar memakainya untuk mematikan [followUser], supaya kamera tidak ditarik balik.
+ * @param recenterZoom zoom saat mode ikuti diaktifkan; null = pertahankan zoom yang sedang dipakai.
+ * @param controller untuk tombol zoom dan memusatkan ke satu tempat dari luar peta.
  */
 @Composable
 fun MapLibreMapView(
@@ -125,6 +174,8 @@ fun MapLibreMapView(
     animateRouteDraw: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onUserGesture: () -> Unit = {},
+    recenterZoom: Double? = FOLLOW_ZOOM,
+    controller: MapController? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -169,6 +220,8 @@ fun MapLibreMapView(
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var lastLoadedStyleUrl by remember { mutableStateOf("") }
     val camera = remember { CameraTracker() }
+    controller?.paddingPx = paddingPx
+    controller?.onManualCamera = { camera.userMoved = true }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -232,9 +285,11 @@ fun MapLibreMapView(
                     map.uiSettings.isLogoEnabled = false
                     map.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                            camera.userMoved = true
                             currentOnUserGesture()
                         }
                     }
+                    controller?.map = map
                     mapLibreMap = map
                     lastLoadedStyleUrl = styleUrl
                     map.setStyle(Style.Builder().fromUri(styleUrl)) { style ->
@@ -268,7 +323,10 @@ fun MapLibreMapView(
                 // digerakkan kalau memang ada yang berubah. Zoom pilihan pengguna dipertahankan.
                 val validStops = stops.filter { it.lat != 0.0 || it.lng != 0.0 }
                 val paddingKey = paddingPx.joinToString(",")
-                val boundsKey = validStops.joinToString("|") { "${it.id}:${it.lat},${it.lng}" } + "#" + paddingKey
+                val stopsKey = validStops.joinToString("|") { "${it.id}:${it.lat},${it.lng}" }
+                // Rute dan padding bisa datang/berubah setelah pembingkaian pertama (rute aktif dari
+                // GPS, tinggi panel terukur). Pembingkaian diulang selama pengguna belum menyentuh peta.
+                val fitExtrasKey = routesKey + "#" + paddingKey
 
                 if (followUser && userLat != null && userLng != null) {
                     val recenter = !camera.wasFollowing || cameraRecenterTrigger != camera.recenterTrigger
@@ -285,7 +343,7 @@ fun MapLibreMapView(
                         camera.followPaddingKey = paddingKey
                         val position = CameraPosition.Builder()
                             .target(LatLng(userLat, userLng))
-                            .zoom(if (recenter) FOLLOW_ZOOM else map.cameraPosition.zoom)
+                            .zoom(if (recenter && recenterZoom != null) recenterZoom else map.cameraPosition.zoom)
                             .bearing(bearing)
                             .padding(paddingPx[0], paddingPx[1], paddingPx[2], paddingPx[3])
                             .build()
@@ -295,15 +353,21 @@ fun MapLibreMapView(
                     camera.recenterTrigger = cameraRecenterTrigger
                     // Tampilan sudah diatur oleh mode ikuti; jangan dibingkai ulang begitu mode ini
                     // dimatikan oleh gestur pengguna.
-                    camera.boundsKey = boundsKey
+                    camera.stopsKey = stopsKey
+                    camera.fitExtrasKey = fitExtrasKey
+                    camera.userMoved = true
                 } else {
                     // Mode ikuti mati, atau GPS belum ada: bingkai semua destinasi + rute, tapi hanya
                     // saat datanya berubah, supaya geseran/zoom pengguna tidak ditimpa.
                     camera.wasFollowing = false
                     camera.recenterTrigger = cameraRecenterTrigger
                     camera.followLat = Double.NaN
-                    if (validStops.isNotEmpty() && boundsKey != camera.boundsKey) {
-                        camera.boundsKey = boundsKey
+                    val stopsChanged = stopsKey != camera.stopsKey
+                    val extrasChanged = fitExtrasKey != camera.fitExtrasKey
+                    if (validStops.isNotEmpty() && (stopsChanged || (extrasChanged && !camera.userMoved))) {
+                        camera.stopsKey = stopsKey
+                        camera.fitExtrasKey = fitExtrasKey
+                        camera.userMoved = false
                         fitStopsAndRoutes(map, validStops, parseRoutes(routes), paddingPx, boundsMarginPx)
                     }
                 }

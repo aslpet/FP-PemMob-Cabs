@@ -8,6 +8,7 @@ import com.example.fp_cabs.data.local.AppLocalDatabase;
 import com.example.fp_cabs.data.local.LocalPhotoStorage;
 import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
+import com.example.fp_cabs.data.local.TraveledDistanceStore;
 import com.example.fp_cabs.data.remote.ApiConfigManager;
 import com.example.fp_cabs.data.remote.GeminiApiClient;
 import com.example.fp_cabs.data.remote.TomTomApiClient;
@@ -87,6 +88,7 @@ public class CabsApp extends Application {
                 locationTracker,
                 placeNameResolver,
                 compassSensorManager,
+                new TraveledDistanceStore(this),
                 executors
         );
     }

@@ -1,16 +1,12 @@
 package com.example.fp_cabs.ui.trip
 
-import androidx.compose.ui.graphics.RectangleShape
-import com.example.fp_cabs.ui.components.SkeletonBlock
-import com.example.fp_cabs.ui.components.pressScale
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.annotation.DrawableRes
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,25 +16,27 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,24 +54,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.fp_cabs.R
+import com.example.fp_cabs.domain.GeoGeometryUtils
+import com.example.fp_cabs.domain.TurnGuidance
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.ReplanSuggestion
+import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.model.TripEvent
 import com.example.fp_cabs.model.TripUiState
+import com.example.fp_cabs.ui.components.CabsDialog
+import com.example.fp_cabs.ui.components.CabsOutlinedButton
+import com.example.fp_cabs.ui.components.CabsPrimaryButton
 import com.example.fp_cabs.ui.components.LoadingOverlay
 import com.example.fp_cabs.ui.components.MapLibreMapView
 import com.example.fp_cabs.ui.components.MapRouteLine
+import com.example.fp_cabs.ui.components.SkeletonBlock
+import com.example.fp_cabs.ui.components.pressScale
+import com.example.fp_cabs.ui.components.rememberMapController
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 import com.example.fp_cabs.util.OneTimeEvent
 
@@ -155,11 +163,14 @@ fun ActiveTripScreen(
     var completedDayNumber by remember { mutableStateOf<Int?>(null) }
     var showTripCompleted by remember { mutableStateOf(false) }
     var showEarlyFinishConfirm by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    var skipConfirmStop by remember { mutableStateOf<ItineraryStop?>(null) }
 
-    var followUser by remember { mutableStateOf(true) }
+    // Peta dibuka dengan gambaran seluruh rute hari ini. Tombol GPS baru mengikuti posisi pengguna,
+    // tanpa mengubah zoom; zoom diatur sendiri lewat tombol +/− atau cubit.
+    var followUser by remember { mutableStateOf(false) }
     var compassRotateMap by remember { mutableStateOf(false) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    val mapController = rememberMapController()
 
     LaunchedEffect(tripEvent) {
         val ev = tripEvent?.getContentIfNotHandled() ?: return@LaunchedEffect
@@ -177,13 +188,27 @@ fun ActiveTripScreen(
     val itinerary = uiState.itinerary
     val activeStop = uiState.activeStop
 
+    // Petunjuk belokan dari garis rute aktif. Dihitung ulang hanya saat rute atau posisi berubah,
+    // bukan di setiap data kompas.
+    val activeRoutePoints = remember(uiState.activeRoutePolyline) {
+        GeoGeometryUtils.parsePolylineJson(uiState.activeRoutePolyline)
+    }
+    val maneuver = remember(activeRoutePoints, uiState.userLat, uiState.userLng) {
+        val lat = uiState.userLat
+        val lng = uiState.userLng
+        if (lat != null && lng != null) TurnGuidance.next(activeRoutePoints, lat, lng) else null
+    }
+    val remainingMeters = maneuver?.remainingRouteMeters ?: uiState.distanceToActiveMeters
+
     val density = LocalDensity.current
     var guidanceHeightPx by remember { mutableIntStateOf(0) }
+    var topOverlayHeightPx by remember { mutableIntStateOf(0) }
+    var containerHeightPx by remember { mutableIntStateOf(0) }
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // Handle sheet (12 + 4 + 16 dp) + panel panduan (sudah termasuk jarak bawahnya) + area gesture bar.
-    val sheetPeekHeight = if (guidanceHeightPx == 0) 260.dp
-        else with(density) { guidanceHeightPx.toDp() } + 32.dp + navBarBottom
+    // Handle sheet (12 + 4 + 12 dp) + panel (sudah termasuk jarak bawahnya) + area gesture bar.
+    val sheetPeekHeight = if (guidanceHeightPx == 0) 240.dp
+        else with(density) { guidanceHeightPx.toDp() } + 28.dp + navBarBottom
+    val topOverlayHeight = with(density) { topOverlayHeightPx.toDp() }
 
     BottomSheetScaffold(
         scaffoldState = scaffoldState,
@@ -194,7 +219,7 @@ fun ActiveTripScreen(
         sheetDragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 12.dp, bottom = 16.dp)
+                    .padding(top = 12.dp, bottom = 12.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .background(cabsColors.outlineStrong, CircleShape)
             )
@@ -204,36 +229,41 @@ fun ActiveTripScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 16.dp)
             ) {
                 // Bagian ini yang terlihat saat sheet tertutup; tingginya diukur untuk sheetPeekHeight.
                 Column(
                     modifier = Modifier
                         .onSizeChanged { guidanceHeightPx = it.height }
-                        .padding(bottom = 24.dp)
+                        .padding(bottom = 20.dp)
                 ) {
                     if (uiState.isLoading) {
                         GuidancePanelSkeleton()
-                    } else if (activeStop != null) {
+                    } else if (itinerary != null) {
                         TripGuidancePanel(
                             uiState = uiState,
                             activeStop = activeStop,
+                            onClose = onNavigateBack,
+                            onEndTrip = { showEarlyFinishConfirm = true },
                             onManualArrived = onManualArrived,
-                            onSkipStop = onSkipStop,
+                            onSkipStop = { skipConfirmStop = activeStop },
                             onOpenDelayDialog = onOpenDelayDialog
-                        )
-                    } else if (itinerary != null && !uiState.isLoading) {
-                        Text(
-                            text = "Semua destinasi hari ini sudah selesai.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 12.dp)
                         )
                     }
                 }
 
                 if (!uiState.isLoading) TodaySchedule(
                     stops = uiState.activeDayStops,
+                    onStopClick = { stop ->
+                        followUser = false
+                        compassRotateMap = false
+                        // Pusatkan di area peta yang masih terlihat di atas sheet yang sedang terbuka.
+                        val sheetTop = runCatching { scaffoldState.bottomSheetState.requireOffset() }.getOrNull()
+                        val bottomPx = if (sheetTop != null && containerHeightPx > 0) {
+                            (containerHeightPx - sheetTop).toDouble()
+                        } else null
+                        mapController.focus(stop.lat, stop.lng, bottomPaddingPx = bottomPx)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
@@ -243,7 +273,11 @@ fun ActiveTripScreen(
             }
         }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { containerHeightPx = it.height }
+        ) {
             if (uiState.isLoading) {
                 // Peta belum bisa digambar tanpa itinerary: tampilkan latar peta yang berkilau.
                 SkeletonBlock(modifier = Modifier.fillMaxSize(), shape = RectangleShape)
@@ -272,11 +306,10 @@ fun ActiveTripScreen(
                     followUser = followUser,
                     compassRotateMap = compassRotateMap,
                     cameraRecenterTrigger = recenterTrigger,
-                    // Atas: tombol tutup/pil kemajuan/GPS. Bawah: bagian sheet yang selalu terlihat.
-                    contentPadding = PaddingValues(
-                        top = statusBarTop + MapTopControlsHeight,
-                        bottom = sheetPeekHeight
-                    ),
+                    recenterZoom = null,
+                    controller = mapController,
+                    // Atas: banner petunjuk + kotak info. Bawah: bagian sheet yang selalu terlihat.
+                    contentPadding = PaddingValues(top = topOverlayHeight, bottom = sheetPeekHeight),
                     // Menggeser/mencubit/memutar peta melepas mode ikuti; tombol GPS mengaktifkannya lagi.
                     onUserGesture = {
                         followUser = false
@@ -285,85 +318,18 @@ fun ActiveTripScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Kontrol atas (Figma: tutup · pil kemajuan · pusatkan GPS)
+                // Atas: banner petunjuk arah + dua kotak (sisa waktu/jarak · urutan tempat).
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { topOverlayHeightPx = it.height }
                         .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MapCircleButton(
-                            iconRes = R.drawable.ic_close,
-                            contentDescription = "Tutup panduan",
-                            onClick = onNavigateBack
-                        )
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            val stopIndex = uiState.activeDayStops.indexOfFirst { it.id == activeStop?.id }
-                            val progress = buildList {
-                                add("Hari ${itinerary.currentDayNumber}")
-                                if (stopIndex >= 0) add("${stopIndex + 1} dari ${uiState.activeDayStops.size} tempat")
-                            }.joinToString(" · ")
-                            Surface(
-                                onClick = { menuExpanded = true },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surface,
-                                shadowElevation = 4.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 16.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = progress,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_more),
-                                        contentDescription = "Menu perjalanan",
-                                        tint = cabsColors.textMuted,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Akhiri perjalanan", color = MaterialTheme.colorScheme.error) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        showEarlyFinishConfirm = true
-                                    }
-                                )
-                            }
-                        }
-                        MapCircleButton(
-                            iconRes = R.drawable.ic_gps,
-                            contentDescription = if (compassRotateMap) "Matikan mode kompas" else "Pusatkan peta",
-                            tint = if (compassRotateMap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            onClick = {
-                                if (!followUser) {
-                                    followUser = true
-                                    recenterTrigger++
-                                } else {
-                                    compassRotateMap = !compassRotateMap
-                                }
-                            }
-                        )
-                    }
+                    ManeuverBanner(uiState = uiState, activeStop = activeStop, maneuver = maneuver)
+                    TripInfoBoxes(uiState = uiState, activeStop = activeStop, remainingMeters = remainingMeters)
 
                     if (uiState.isRerouting) {
                         Surface(
@@ -415,14 +381,32 @@ fun ActiveTripScreen(
                     }
                 }
 
-                // Tombol kamera mengambang di atas sheet
+                // Kanan bawah, di atas sheet: zoom, pusatkan GPS, kamera.
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = sheetPeekHeight + 16.dp),
+                        .padding(end = 12.dp, bottom = sheetPeekHeight + 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.End
                 ) {
+                    ZoomButtons(onZoomIn = mapController::zoomIn, onZoomOut = mapController::zoomOut)
+                    MapCircleButton(
+                        icon = ImageVector.vectorResource(R.drawable.ic_gps),
+                        contentDescription = when {
+                            !followUser -> "Ikuti posisiku"
+                            compassRotateMap -> "Matikan mode kompas"
+                            else -> "Putar peta mengikuti arah HP"
+                        },
+                        tint = if (followUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        onClick = {
+                            if (!followUser) {
+                                followUser = true
+                                recenterTrigger++
+                            } else {
+                                compassRotateMap = !compassRotateMap
+                            }
+                        }
+                    )
                     val pressCamera = remember { MutableInteractionSource() }
                     FloatingActionButton(
                         interactionSource = pressCamera,
@@ -443,7 +427,6 @@ fun ActiveTripScreen(
                     ) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = "Buka kamera")
                     }
-
                 }
             }
 
@@ -456,10 +439,20 @@ fun ActiveTripScreen(
 
     if (arrivalDialogStop != null && itinerary != null) {
         val stop = arrivalDialogStop!!
+        // Tombol lanjut di tempat terakhir menyelesaikan hari (atau seluruh perjalanan).
+        val isLastStopOfDay = uiState.activeDayStops.none {
+            it.id != stop.id && (it.status == StopStatus.ACTIVE || it.status == StopStatus.UPCOMING)
+        }
+        val isLastDay = itinerary.currentDayNumber >= itinerary.totalDays
         ArrivalDialog(
             stop = stop,
             city = itinerary.city,
             photoCountForStop = uiState.activeStopPhotoCount,
+            continueLabel = when {
+                !isLastStopOfDay -> "Lanjut ke destinasi berikutnya"
+                isLastDay -> "Selesaikan perjalanan"
+                else -> "Selesaikan hari ${itinerary.currentDayNumber}"
+            },
             onTakePhotoClick = {
                 onOpenCamera(
                     itinerary.id,
@@ -476,6 +469,35 @@ fun ActiveTripScreen(
             },
             onDismiss = { arrivalDialogStop = null }
         )
+    }
+
+    skipConfirmStop?.let { stop ->
+        val next = uiState.activeDayStops.firstOrNull { it.id != stop.id && it.status == StopStatus.UPCOMING }
+        CabsDialog(onDismissRequest = { skipConfirmStop = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Lewati ${stop.name}?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (next != null) {
+                        "Tempat ini ditandai dilewati, lalu panduan lanjut ke ${next.name}."
+                    } else {
+                        "Tempat ini ditandai dilewati. Ini tempat terakhir hari ini, jadi hari ini akan selesai."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CabsPrimaryButton(text = "Ya, lewati", onClick = {
+                    skipConfirmStop = null
+                    onSkipStop()
+                })
+                CabsOutlinedButton(text = "Batal", onClick = { skipConfirmStop = null })
+            }
+        }
     }
 
     if (delayDialogMinutes != null) {
@@ -515,6 +537,7 @@ fun ActiveTripScreen(
         DayCompletedDialog(
             completedDayNumber = completedDayNumber!!,
             itinerary = itinerary,
+            traveledMeters = uiState.traveledDayMeters,
             onRestAndSave = {
                 completedDayNumber = null
                 onRestAndSave()
@@ -529,6 +552,7 @@ fun ActiveTripScreen(
     if (showTripCompleted && itinerary != null) {
         TripCompletedDialog(
             itinerary = itinerary,
+            traveledMeters = uiState.traveledTotalMeters,
             onViewRecap = {
                 showTripCompleted = false
                 onNavigateRecap(itinerary.id)
@@ -558,13 +582,36 @@ fun ActiveTripScreen(
     }
 }
 
-/** Tombol bulat 44 dp di atas peta (Figma: elevasi L1). */
-/** Tinggi baris kontrol di atas peta: padding 8 dp + tombol 44 dp + padding 8 dp. */
-private val MapTopControlsHeight = 60.dp
+/** Tombol + dan − dalam satu kapsul, seperti di aplikasi peta pada umumnya. */
+@Composable
+private fun ZoomButtons(onZoomIn: () -> Unit, onZoomOut: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
+        modifier = Modifier.width(44.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ZoomButton(Icons.Rounded.Add, "Perbesar peta", onZoomIn)
+            HorizontalDivider(modifier = Modifier.width(24.dp), color = LocalCabsColors.current.outlineStrong.copy(alpha = 0.5f))
+            ZoomButton(Icons.Rounded.Remove, "Perkecil peta", onZoomOut)
+        }
+    }
+}
 
 @Composable
+private fun ZoomButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.size(width = 44.dp, height = 48.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** Tombol bulat 44 dp di atas peta (Figma: elevasi L1). */
+@Composable
 private fun MapCircleButton(
-    @DrawableRes iconRes: Int,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     tint: Color = MaterialTheme.colorScheme.onSurface
@@ -580,7 +627,7 @@ private fun MapCircleButton(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                painter = painterResource(iconRes),
+                imageVector = icon,
                 contentDescription = contentDescription,
                 tint = tint,
                 modifier = Modifier.size(20.dp)

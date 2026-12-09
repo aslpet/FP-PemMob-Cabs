@@ -30,14 +30,16 @@ import com.example.fp_cabs.util.Formatters
 @Composable
 fun TripCompletedDialog(
     itinerary: Itinerary,
-    onViewRecap: () -> Unit
+    onViewRecap: () -> Unit,
+    /** Jarak yang benar-benar ditempuh sepanjang perjalanan (GPS); 0 = pakai jarak rencana. */
+    traveledMeters: Double = 0.0
 ) {
     val cabsColors = LocalCabsColors.current
     val doneCount = itinerary.stops.count { it.status == StopStatus.DONE }
-    val distance = if (itinerary.totalDistanceMeters > 0) {
-        Formatters.distance(itinerary.totalDistanceMeters.toDouble())
-    } else {
-        "–"
+    val distance = when {
+        traveledMeters > 0 -> Formatters.distance(traveledMeters)
+        itinerary.totalDistanceMeters > 0 -> Formatters.distance(itinerary.totalDistanceMeters.toDouble())
+        else -> "–"
     }
 
     val haptics = rememberCabsHaptics()
@@ -73,7 +75,7 @@ fun TripCompletedDialog(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DialogStatTile("$doneCount/${itinerary.stops.size}", "Dikunjungi", Modifier.weight(1f))
-            DialogStatTile(distance, "Jarak", Modifier.weight(1f))
+            DialogStatTile(distance, if (traveledMeters > 0) "Ditempuh" else "Jarak", Modifier.weight(1f))
             DialogStatTile(itinerary.photoCount.toString(), "Foto", Modifier.weight(1f))
         }
         CabsPrimaryButton(text = "Lihat rangkuman", onClick = onViewRecap)

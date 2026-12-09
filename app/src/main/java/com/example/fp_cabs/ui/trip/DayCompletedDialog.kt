@@ -15,9 +15,9 @@ import com.example.fp_cabs.model.Itinerary
 import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.ui.components.CabsDialog
 import com.example.fp_cabs.ui.components.CabsOutlinedButton
-import com.example.fp_cabs.ui.components.CabsPrimaryButton
 import com.example.fp_cabs.ui.components.DialogIconBadge
 import com.example.fp_cabs.ui.components.DialogStatTile
+import com.example.fp_cabs.ui.components.SwipeToConfirm
 import com.example.fp_cabs.ui.components.rememberCabsHaptics
 import com.example.fp_cabs.util.Formatters
 
@@ -27,14 +27,17 @@ fun DayCompletedDialog(
     completedDayNumber: Int,
     itinerary: Itinerary?,
     onRestAndSave: () -> Unit,
-    onContinueNextDay: () -> Unit
+    onContinueNextDay: () -> Unit,
+    /** Jarak yang benar-benar ditempuh hari ini (GPS); 0 = pakai jarak rencana. */
+    traveledMeters: Double = 0.0
 ) {
     val haptics = rememberCabsHaptics()
     LaunchedEffect(completedDayNumber) { haptics.success() }
 
     val dayStops = itinerary?.stops.orEmpty().filter { it.dayNumber == completedDayNumber }
     val visited = dayStops.count { it.status == StopStatus.DONE }
-    val distanceMeters = dayStops.sumOf { it.travelDistanceFromPrevM }
+    val plannedMeters = dayStops.sumOf { it.travelDistanceFromPrevM }.toDouble()
+    val distanceMeters = if (traveledMeters > 0) traveledMeters else plannedMeters
     val nextDay = completedDayNumber + 1
 
     CabsDialog(onDismissRequest = {}, dismissible = false) {
@@ -50,7 +53,7 @@ fun DayCompletedDialog(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Semua destinasi hari ini sudah selesai. Lanjutkan Hari $nextDay besok pagi.",
+                text = "Semua destinasi hari ini sudah selesai. Mulai Hari $nextDay sekarang, atau istirahat dulu dan lanjutkan nanti dari Album.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -59,16 +62,17 @@ fun DayCompletedDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogStatTile("$visited/${dayStops.size}", "Dikunjungi", Modifier.weight(1f))
                 DialogStatTile(
-                    if (distanceMeters > 0) Formatters.distance(distanceMeters.toDouble()) else "–",
-                    "Jarak",
+                    if (distanceMeters > 0) Formatters.distance(distanceMeters) else "–",
+                    if (traveledMeters > 0) "Ditempuh" else "Jarak",
                     Modifier.weight(1f)
                 )
                 DialogStatTile((itinerary?.photoCount ?: 0).toString(), "Foto", Modifier.weight(1f))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CabsPrimaryButton(text = "Istirahat & Simpan Progress", onClick = onRestAndSave)
-            CabsOutlinedButton(text = "Lanjut Hari $nextDay Sekarang", onClick = onContinueNextDay)
+            // Geser, bukan ketuk: memulai hari baru langsung memandu ke tempat pertama hari itu.
+            SwipeToConfirm(text = "Geser untuk mulai Hari $nextDay", onConfirm = onContinueNextDay)
+            CabsOutlinedButton(text = "Istirahat dulu, lanjut nanti", onClick = onRestAndSave)
         }
     }
 }

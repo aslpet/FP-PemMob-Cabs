@@ -72,6 +72,7 @@ class DesignPreviewActivity : ComponentActivity() {
                     "planner" -> WithNavBar("planner") { ChatPreview(it, SampleData.welcomeChat()) }
                     "chat" -> WithNavBar("planner") { ChatPreview(it, SampleData.readyChat(finalizing = false)) }
                     "finalize" -> WithNavBar("planner") { ChatPreview(it, SampleData.readyChat(finalizing = true)) }
+                    "foundation" -> FoundationPreview()
                     "itinerary" -> ItineraryPreview(editStop = false)
                     "editstop" -> ItineraryPreview(editStop = true)
                     "activetrip" -> ActiveTripPreview(null)
@@ -185,10 +186,19 @@ private fun ItineraryPreview(editStop: Boolean) {
 private fun ActiveTripPreview(event: OneTimeEvent<TripEvent>?) {
     val stops = SampleData.tripStops()
     val itinerary = SampleData.itinerary().apply { setStatus("IN_PROGRESS"); setStops(stops) }
+    // Rute aktif dengan satu belokan (selatan lalu barat = belok kanan), supaya banner petunjuk terlihat.
+    val activeRoute = com.example.fp_cabs.domain.GeoGeometryUtils.encodePolylineJson(
+        listOf(
+            doubleArrayOf(-7.2530, 112.7372),
+            doubleArrayOf(-7.2557, 112.7372),
+            doubleArrayOf(-7.2557, 112.7350),
+            doubleArrayOf(stops[1].lat, stops[1].lng)
+        )
+    )
     ActiveTripScreen(
         uiState = TripUiState(
-            itinerary, stops[1], stops, -7.2530, 112.7372, 0f, "", "", 450.0, 6, 0,
-            false, false, false, null
+            itinerary, stops[1], stops, -7.2530, 112.7372, 0f, activeRoute, "", 560.0, 6, 0,
+            false, false, false, null, 3_240.0, 8_910.0
         ),
         tripEvent = event,
         onStartSensors = {}, onStopSensors = {}, onNavigateBack = {},

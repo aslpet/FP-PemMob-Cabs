@@ -84,19 +84,21 @@ lalu memandu perjalanannya secara real-time (GPS, kompas, kamera). Package: `com
 
 ## Bug yang diketahui (belum diperbaiki)
 
-1. `ActiveTripViewModel`: kalau rute aktif masih kosong (`"[]"`), setiap update GPS
-   (±2,5 detik) memanggil ulang routing TomTom tanpa cooldown. Ini membanjiri API saat offline
-   atau proxy mati.
-2. `PreviewViewModel.recalculateAffectedDay`: hasil hitung ulang rute menimpa `workingItinerary`
+1. `PreviewViewModel.recalculateAffectedDay`: hasil hitung ulang rute menimpa `workingItinerary`
    dengan salinan lama, sehingga editan selama loading (notes, jam) hilang.
-3. `ItineraryScheduler`: lokasi yang gagal di-geocode diberi koordinat pusat kota, lalu tetap
+2. `ItineraryScheduler`: lokasi yang gagal di-geocode diberi koordinat pusat kota, lalu tetap
    ikut dihitung dalam rute, sehingga polyline melenceng.
-4. `AppNavGraph`: `popUpTo(Screen.Album.route)` saat membuka Recap tidak berefek kalau Album
+3. `AppNavGraph`: `popUpTo(Screen.Album.route)` saat membuka Recap tidak berefek kalau Album
    tidak ada di back stack, sehingga tombol Back kembali ke Active Trip yang sudah selesai.
 
 Sudah diperbaiki: deteksi "terlambat" di `TripNavigationEngine.evaluateLocation` kini hanya aktif
 kalau hari aktif memang dijadwalkan hari ini (`startDate` + nomor hari, lewat `isDayScheduledOn`).
 Kalau `startDate` kosong atau tidak valid, keterlambatan lebih dari 180 menit diabaikan.
+Routing ulang saat rute aktif kosong di `ActiveTripViewModel` kini diberi jeda 30 detik dan
+tidak dikirim selagi permintaan sebelumnya masih berjalan.
+
+Jarak yang benar-benar ditempuh (GPS) disimpan **lokal** di `TraveledDistanceStore`
+(SharedPreferences), bukan di Firestore, supaya tidak perlu mengubah `firestore.rules`.
 
 ## Fokus tim saat ini
 
