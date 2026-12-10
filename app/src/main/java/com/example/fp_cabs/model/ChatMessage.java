@@ -21,6 +21,7 @@ public final class ChatMessage {
     private final List<String> quickReplies;
     private final long timestamp;
     private final List<AiQuestion> questions;
+    private final String thinking;
 
     public ChatMessage(
             @NonNull String id,
@@ -29,7 +30,7 @@ public final class ChatMessage {
             @Nullable List<String> quickReplies,
             long timestamp
     ) {
-        this(id, role, text, quickReplies, timestamp, null);
+        this(id, role, text, quickReplies, timestamp, null, "");
     }
 
     public ChatMessage(
@@ -39,6 +40,18 @@ public final class ChatMessage {
             @Nullable List<String> quickReplies,
             long timestamp,
             @Nullable List<AiQuestion> questions
+    ) {
+        this(id, role, text, quickReplies, timestamp, questions, "");
+    }
+
+    public ChatMessage(
+            @NonNull String id,
+            @NonNull Role role,
+            @NonNull String text,
+            @Nullable List<String> quickReplies,
+            long timestamp,
+            @Nullable List<AiQuestion> questions,
+            @Nullable String thinking
     ) {
         this.questions = questions != null
                 ? Collections.unmodifiableList(questions)
@@ -50,6 +63,7 @@ public final class ChatMessage {
                 ? Collections.unmodifiableList(quickReplies)
                 : Collections.emptyList();
         this.timestamp = timestamp;
+        this.thinking = thinking != null ? thinking.trim() : "";
     }
 
     @NonNull
@@ -80,5 +94,11 @@ public final class ChatMessage {
     @NonNull
     public List<AiQuestion> getQuestions() {
         return questions;
+    }
+
+    /** Alur berpikir singkat AI di pesan ini; kosong untuk pesan pengguna atau sapaan awal. */
+    @NonNull
+    public String getThinking() {
+        return thinking;
     }
 }

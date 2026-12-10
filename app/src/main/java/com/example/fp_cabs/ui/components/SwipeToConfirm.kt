@@ -49,7 +49,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -98,7 +100,11 @@ fun SwipeToConfirm(
     resetKey: Any? = null,
     icon: ImageVector = Icons.Rounded.KeyboardDoubleArrowRight,
     accent: Color = MaterialTheme.colorScheme.primary,
-    onAccent: Color = MaterialTheme.colorScheme.onPrimary
+    onAccent: Color = MaterialTheme.colorScheme.onPrimary,
+    height: Dp = TrackHeight,
+    trackPadding: Dp = TrackPadding,
+    shape: Shape = CircleShape,
+    thumbShape: Shape = CircleShape
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -125,12 +131,12 @@ fun SwipeToConfirm(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(TrackHeight)
+            .height(height)
             .alpha(if (enabled) 1f else 0.5f)
-            .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant, shape)
     ) {
-        val thumbSize = TrackHeight - TrackPadding * 2
-        val maxOffsetPx = with(density) { (maxWidth - thumbSize - TrackPadding * 2).toPx() }.coerceAtLeast(1f)
+        val thumbSize = height - trackPadding * 2
+        val maxOffsetPx = with(density) { (maxWidth - thumbSize - trackPadding * 2).toPx() }.coerceAtLeast(1f)
         val progress = (offset.value / maxOffsetPx).coerceIn(0f, 1f)
 
         fun confirm() {
@@ -147,10 +153,10 @@ fun SwipeToConfirm(
         // Isi lintasan yang ikut memanjang di belakang jempol.
         Box(
             modifier = Modifier
-                .padding(TrackPadding)
+                .padding(trackPadding)
                 .width(thumbSize + with(density) { offset.value.toDp() })
                 .fillMaxHeight()
-                .background(accent.copy(alpha = 0.16f + 0.14f * progress), CircleShape)
+                .background(accent.copy(alpha = 0.16f + 0.14f * progress), shape)
         )
 
         // Label di tengah memudar saat jempol mendekat; ada kilau berjalan sebagai petunjuk geser.
@@ -161,17 +167,17 @@ fun SwipeToConfirm(
             animate = enabled && !confirmed && !dragging && !reduceMotion,
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(start = thumbSize + TrackPadding * 2, end = TrackPadding * 3)
+                .padding(start = thumbSize + trackPadding * 2, end = trackPadding * 3)
                 .alpha((1f - progress * 1.6f).coerceIn(0f, 1f))
         )
 
         Box(
             modifier = Modifier
-                .padding(TrackPadding)
+                .padding(trackPadding)
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .size(thumbSize)
                 .scale(if (dragging) 1.06f else 1f)
-                .background(accent, CircleShape)
+                .background(accent, thumbShape)
                 .semantics(mergeDescendants = true) {
                     contentDescription = text
                     role = Role.Button
@@ -213,7 +219,7 @@ fun SwipeToConfirm(
                     imageVector = if (done) Icons.Rounded.Check else icon,
                     contentDescription = null,
                     tint = onAccent,
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(if (height < 52.dp) 20.dp else 26.dp)
                 )
             }
         }

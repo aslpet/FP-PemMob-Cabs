@@ -13,6 +13,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -22,6 +23,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +72,6 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,16 +103,22 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.fp_cabs.R
 import com.example.fp_cabs.model.ChatMessage
 import com.example.fp_cabs.model.ChatUiState
+import com.example.fp_cabs.ui.components.SwipeToConfirm
 import com.example.fp_cabs.ui.components.pressScale
 import com.example.fp_cabs.ui.components.staggeredAppear
 import com.example.fp_cabs.ui.theme.LocalCabsColors
@@ -210,22 +218,30 @@ fun ChatPlannerScreen(
 
     val isBusy = uiState.isAiThinking || uiState.isFinalizing
     val isLocating = uiState.isLocatingStartPoint
-    val showFinalizeCard = uiState.isReadyToFinalize() && !uiState.isAiThinking
+    // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan pesan chat.
+    // ("Ubah dengan AI" juga diawali satu pesan AI, tapi itu ringkasan rencana, bukan sapaan.)
+    val isWelcomeOnly = uiState.messages.size == 1 &&
+        uiState.messages[0].id == WELCOME_MESSAGE_ID &&
+        !isBusy
     // Sapaan awal sudah diwakili layar sambutan, jadi tidak diulang di daftar obrolan
     // (tetap ada di percakapan yang dikirim ke AI).
     val visibleMessages = remember(uiState.messages) {
         uiState.messages.withIndex().filter { it.value.id != WELCOME_MESSAGE_ID }
     }
-    val itemCount = visibleMessages.size +
-        (if (uiState.isAiThinking) 1 else 0) +
-        (if (showFinalizeCard) 1 else 0)
+    val itemCount = visibleMessages.size + (if (uiState.isAiThinking) 1 else 0)
 
-    // Pesan baru: gulir ke pesan terbaru (atau indikator berpikir). Item itu naik ke atas sejauh
-    // konten di bawahnya mengizinkan, jadi kartu "Buat itinerary" ikut terlihat tanpa memotong
-    // awal balasan yang panjang.
-    LaunchedEffect(uiState.messages.size, uiState.isAiThinking, showFinalizeCard) {
+    LaunchedEffect(uiState.messages.size, uiState.isAiThinking) {
         val target = visibleMessages.size - 1 + (if (uiState.isAiThinking) 1 else 0)
         if (target >= 0) listState.animateScrollToItem(target)
+    }
+
+    var finalizeResetKey by remember { mutableIntStateOf(0) }
+    var wasFinalizing by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.isFinalizing, uiState.errorMessage) {
+        if ((wasFinalizing && !uiState.isFinalizing) || uiState.errorMessage != null) {
+            finalizeResetKey++
+        }
+        wasFinalizing = uiState.isFinalizing
     }
 
     val showJumpToLatest by remember { derivedStateOf { listState.canScrollForward } }
@@ -266,12 +282,6 @@ fun ChatPlannerScreen(
                         listState.scrollBy(shrink.toFloat())
                     }
                 }
-                // Belum ada obrolan selain sapaan awal: tampilkan layar sambutan, bukan pesan chat.
-                // ("Ubah dengan AI" juga diawali satu pesan AI, tapi itu ringkasan rencana, bukan sapaan.)
-                val isWelcomeOnly = uiState.messages.size == 1 &&
-                    uiState.messages[0].id == WELCOME_MESSAGE_ID &&
-                    !isBusy
-
                 AnimatedContent(
                     targetState = isWelcomeOnly,
                     transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
@@ -323,19 +333,6 @@ fun ChatPlannerScreen(
                                 ThinkingIndicator(modifier = Modifier.animateItem(fadeInSpec = tween(220), fadeOutSpec = null))
                             }
                         }
-
-                        if (showFinalizeCard) {
-                            item(key = "finalize") {
-                                FinalizeCard(
-                                    enabled = !isBusy,
-                                    onClick = {
-                                        dismissKeyboard()
-                                        onFinalizeItinerary()
-                                    },
-                                    modifier = Modifier.animateItem(fadeInSpec = tween(300))
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -345,8 +342,8 @@ fun ChatPlannerScreen(
                     enter = fadeIn() + scaleIn(),
                     exit = fadeOut() + scaleOut(),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp)
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 10.dp)
                 ) {
                     Surface(
                         onClick = {
@@ -377,6 +374,27 @@ fun ChatPlannerScreen(
                     message = error,
                     onDismiss = onClearError,
                     onRetry = if (uiState.isRetryAvailable) onRetry else null
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.isReadyToFinalize() && !isWelcomeOnly && !isBusy && !isLocating,
+                enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+            ) {
+                SwipeToConfirm(
+                    text = "Buat Itinerary",
+                    onConfirm = {
+                        dismissKeyboard()
+                        onFinalizeItinerary()
+                    },
+                    enabled = !isBusy && !isLocating,
+                    resetKey = finalizeResetKey,
+                    height = 44.dp,
+                    trackPadding = 4.dp,
+                    shape = RoundedCornerShape(12.dp),
+                    thumbShape = RoundedCornerShape(9.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
 
@@ -528,7 +546,16 @@ private fun AiMessage(
         if (extrasVisible && animate) onExtrasShown()
     }
 
+    var thinkingExpanded by remember(message.id) { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (message.thinking.isNotBlank()) {
+            ThinkingToggleBlock(
+                thinking = message.thinking,
+                expanded = thinkingExpanded,
+                onToggle = { thinkingExpanded = !thinkingExpanded }
+            )
+        }
         StreamingText(
             text = message.text,
             animate = animate,
@@ -570,6 +597,286 @@ private fun AiMessage(
     }
 }
 
+@Composable
+private fun ThinkingToggleBlock(
+    thinking: String,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val muted = LocalCabsColors.current.textMuted
+    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, tween(200), label = "thinking_chevron")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .clickable(onClickLabel = if (expanded) "Tutup alur berpikir" else "Lihat alur berpikir", onClick = onToggle)
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_spark),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "Alur berpikir",
+                style = MaterialTheme.typography.labelMedium,
+                color = muted
+            )
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = muted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = chevronRotation }
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(200)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val blocks = remember(thinking) { parseAiMarkdownBlocks(thinking) }
+                AiMarkdownBlockList(
+                    blocks = blocks,
+                    shownChars = Int.MAX_VALUE,
+                    textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    baseStyle = MaterialTheme.typography.bodySmall,
+                    listItemSpacing = 4.dp,
+                    sectionSpacing = 6.dp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+private sealed class AiBlock(val content: AnnotatedString) {
+    class Heading(content: AnnotatedString) : AiBlock(content)
+    class Bullet(content: AnnotatedString, val sub: Boolean) : AiBlock(content)
+    class Numbered(val prefix: String, content: AnnotatedString) : AiBlock(content)
+    class Paragraph(content: AnnotatedString) : AiBlock(content)
+}
+
+private val numberedListRegex = Regex("^(\\d+\\.)\\s+(.*)$")
+private val standaloneBoldRegex = Regex("^\\*\\*([^*]+)\\*\\*$")
+
+private fun parseAiMarkdownBlocks(raw: String): List<AiBlock> {
+    val normalized = raw
+        .replace("\\r\\n", "\n")
+        .replace("\r\n", "\n")
+        .replace("\\n", "\n")
+        .trim()
+    if (normalized.isEmpty()) return emptyList()
+
+    val blocks = mutableListOf<AiBlock>()
+    val paragraphBuffer = mutableListOf<String>()
+
+    fun flushParagraph() {
+        if (paragraphBuffer.isEmpty()) return
+        val joined = paragraphBuffer.joinToString("\n").trim()
+        paragraphBuffer.clear()
+        if (joined.isNotEmpty()) {
+            blocks += AiBlock.Paragraph(buildInlineMarkdown(joined))
+        }
+    }
+
+    for (rawLine in normalized.split("\n")) {
+        val lineEndTrimmed = rawLine.trimEnd()
+        val trimmed = lineEndTrimmed.trimStart()
+        if (trimmed.isEmpty()) {
+            flushParagraph()
+            continue
+        }
+        if (trimmed == "---" || trimmed == "***" || trimmed == "___") {
+            flushParagraph()
+            continue
+        }
+        val indentLen = lineEndTrimmed.length - trimmed.length
+        val isHashHeading = trimmed.startsWith("#")
+        val boldMatch = if (!isHashHeading) standaloneBoldRegex.matchEntire(trimmed) else null
+        val numberedMatch = if (!isHashHeading && boldMatch == null) numberedListRegex.matchEntire(trimmed) else null
+
+        when {
+            isHashHeading -> {
+                flushParagraph()
+                val headingText = trimmed.dropWhile { it == '#' }.trimStart()
+                blocks += AiBlock.Heading(buildInlineMarkdown(headingText))
+            }
+            boldMatch != null -> {
+                flushParagraph()
+                blocks += AiBlock.Heading(buildInlineMarkdown(boldMatch.groupValues[1].trim()))
+            }
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                flushParagraph()
+                blocks += AiBlock.Bullet(
+                    content = buildInlineMarkdown(trimmed.substring(2).trimStart()),
+                    sub = indentLen >= 2
+                )
+            }
+            numberedMatch != null -> {
+                flushParagraph()
+                blocks += AiBlock.Numbered(
+                    prefix = numberedMatch.groupValues[1],
+                    content = buildInlineMarkdown(numberedMatch.groupValues[2].trimStart())
+                )
+            }
+            else -> {
+                paragraphBuffer += trimmed
+            }
+        }
+    }
+    flushParagraph()
+    return blocks
+}
+
+private fun buildInlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    val len = text.length
+    while (i < len) {
+        if (i + 1 < len && text[i] == '*' && text[i + 1] == '*') {
+            val end = text.indexOf("**", i + 2)
+            if (end > i + 2) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                    append(text.substring(i + 2, end))
+                }
+                i = end + 2
+                continue
+            }
+        }
+        if (text[i] == '*') {
+            val end = text.indexOf('*', i + 1)
+            if (end > i + 1) {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    append(text.substring(i + 1, end))
+                }
+                i = end + 1
+                continue
+            }
+        }
+        if (text[i] == '`') {
+            val end = text.indexOf('`', i + 1)
+            if (end > i + 1) {
+                append(text.substring(i + 1, end))
+                i = end + 1
+                continue
+            }
+        }
+        append(text[i])
+        i++
+    }
+}
+
+@Composable
+private fun AiMarkdownBlockList(
+    blocks: List<AiBlock>,
+    shownChars: Int,
+    textColor: Color,
+    baseStyle: TextStyle,
+    listItemSpacing: Dp = 6.dp,
+    sectionSpacing: Dp = 10.dp,
+    modifier: Modifier = Modifier
+) {
+    val fadeLen = 24
+    val offsets = remember(blocks) {
+        var cursor = 0
+        blocks.map { b ->
+            val start = cursor
+            cursor += b.content.length
+            start
+        }
+    }
+    Column(modifier = modifier.fillMaxWidth()) {
+        blocks.forEachIndexed { index, block ->
+            if (index > 0) {
+                val prev = blocks[index - 1]
+                val bothList = (prev is AiBlock.Bullet || prev is AiBlock.Numbered) &&
+                    (block is AiBlock.Bullet || block is AiBlock.Numbered)
+                val gap = when {
+                    block is AiBlock.Heading -> sectionSpacing + 2.dp
+                    bothList -> listItemSpacing
+                    else -> sectionSpacing
+                }
+                Spacer(modifier = Modifier.size(gap))
+            }
+            val blockStart = offsets[index]
+            val localShown = (shownChars - blockStart).coerceIn(0, block.content.length)
+            val markerAlpha = if (localShown > 0) 1f else 0f
+            val styled = remember(block.content, localShown, textColor) {
+                buildAnnotatedString {
+                    append(block.content)
+                    val len = block.content.length
+                    val solidEnd = if (localShown >= len) len else (localShown - fadeLen).coerceAtLeast(0)
+                    if (solidEnd > 0) addStyle(SpanStyle(color = textColor), 0, solidEnd)
+                    if (localShown > solidEnd) addStyle(SpanStyle(color = textColor.copy(alpha = 0.45f)), solidEnd, localShown)
+                    if (localShown < len) addStyle(SpanStyle(color = Color.Transparent), localShown, len)
+                }
+            }
+            when (block) {
+                is AiBlock.Heading -> {
+                    Text(
+                        text = styled,
+                        style = baseStyle.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                is AiBlock.Bullet -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = if (block.sub) 14.dp else 0.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = if (block.sub) "◦" else "•",
+                            style = baseStyle,
+                            color = LocalCabsColors.current.textMuted.copy(alpha = markerAlpha),
+                            modifier = Modifier.width(16.dp)
+                        )
+                        Text(
+                            text = styled,
+                            style = baseStyle.copy(lineHeight = (baseStyle.fontSize.value + 6f).sp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                is AiBlock.Numbered -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = block.prefix,
+                            style = baseStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = textColor.copy(alpha = markerAlpha),
+                            modifier = Modifier.width(24.dp)
+                        )
+                        Text(
+                            text = styled,
+                            style = baseStyle.copy(lineHeight = (baseStyle.fontSize.value + 6f).sp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                is AiBlock.Paragraph -> {
+                    Text(
+                        text = styled,
+                        style = baseStyle.copy(lineHeight = (baseStyle.fontSize.value + 6f).sp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Teks yang "diketik" kata demi kata. Seluruh teks sudah ikut diukur dari awal (bagian yang belum
  * muncul dibuat transparan), sehingga tinggi pesan tidak berubah dan daftar tidak meloncat.
@@ -578,39 +885,32 @@ private fun AiMessage(
 @Composable
 private fun StreamingText(text: String, animate: Boolean, onDone: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurface
-    var shown by remember(text) { mutableIntStateOf(if (animate) 0 else text.length) }
+    val blocks = remember(text) { parseAiMarkdownBlocks(text) }
+    val plain = remember(blocks) { blocks.joinToString("") { it.content.text } }
+    var shown by remember(text) { mutableIntStateOf(if (animate) 0 else plain.length) }
     LaunchedEffect(text) {
         if (!animate) return@LaunchedEffect
-        // Batas kata (spasi/baris baru). Durasi total 0,5–1,8 detik, tergantung panjang teks.
         val stops = buildList {
-            text.forEachIndexed { i, c -> if (c == ' ' || c == '\n') add(i) }
-            add(text.length)
+            plain.forEachIndexed { i, c -> if (c == ' ' || c == '\n') add(i) }
+            add(plain.length)
         }
-        val totalMs = (text.length * 7L).coerceIn(500L, 1_800L)
-        val stepMs = (totalMs / stops.size).coerceAtLeast(8L)
+        val totalMs = (plain.length * 7L).coerceIn(500L, 1_800L)
+        val stepMs = (totalMs / stops.size.coerceAtLeast(1)).coerceAtLeast(8L)
         for (stop in stops) {
             shown = stop
             delay(stepMs)
         }
-        shown = text.length
+        shown = plain.length
         onDone()
     }
-    val fadeLen = 24
-    val styled = remember(text, shown) {
-        buildAnnotatedString {
-            // Setelah selesai, seluruh teks pekat; ekor pudar hanya selama teks masih mengalir.
-            val solidEnd = if (shown >= text.length) text.length else (shown - fadeLen).coerceAtLeast(0)
-            withStyle(SpanStyle(color = color)) { append(text.substring(0, solidEnd)) }
-            withStyle(SpanStyle(color = color.copy(alpha = 0.45f))) { append(text.substring(solidEnd, shown)) }
-            withStyle(SpanStyle(color = Color.Transparent)) { append(text.substring(shown)) }
-        }
-    }
-    Text(
-        text = styled,
-        style = MaterialTheme.typography.bodyLarge,
+    AiMarkdownBlockList(
+        blocks = blocks,
+        shownChars = shown,
+        textColor = color,
+        baseStyle = MaterialTheme.typography.bodyLarge,
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = text }
+            .semantics { contentDescription = plain }
     )
 }
 
@@ -688,12 +988,10 @@ private val ThinkingVerbs = listOf(
 private fun ThinkingIndicator(modifier: Modifier = Modifier) {
     val verbs = remember { listOf(ThinkingVerbs.first()) + ThinkingVerbs.drop(1).shuffled() }
     var verbIndex by remember { mutableIntStateOf(0) }
-    var seconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1_000)
-            seconds++
-            if (seconds % 3 == 0) verbIndex = (verbIndex + 1) % verbs.size
+            delay(3_000)
+            verbIndex = (verbIndex + 1) % verbs.size
         }
     }
 
@@ -706,7 +1004,6 @@ private fun ThinkingIndicator(modifier: Modifier = Modifier) {
     )
     val accent = MaterialTheme.colorScheme.primary
     val shine = MaterialTheme.colorScheme.background
-    val muted = LocalCabsColors.current.textMuted
 
     Row(
         modifier = modifier
@@ -746,53 +1043,6 @@ private fun ThinkingIndicator(modifier: Modifier = Modifier) {
                         )
                     }
             )
-        }
-        if (seconds >= 3) {
-            Text(
-                text = "(${seconds} dtk)",
-                style = MaterialTheme.typography.bodySmall,
-                color = muted
-            )
-        }
-    }
-}
-
-@Composable
-private fun FinalizeCard(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Rencanamu siap disusun",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    text = "Urutan tempat, jam, dan rute di peta.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
-            }
-            val press = remember { MutableInteractionSource() }
-            Button(
-                interactionSource = press,
-                onClick = onClick,
-                enabled = enabled,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                modifier = Modifier.pressScale(press).heightIn(min = 40.dp)
-            ) {
-                Text("Buat itinerary", style = MaterialTheme.typography.labelLarge)
-            }
         }
     }
 }

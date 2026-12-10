@@ -1,13 +1,5 @@
 package com.example.fp_cabs.ui.profile
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -43,11 +35,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -57,31 +48,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.fp_cabs.BuildConfig
+import com.example.fp_cabs.R
 import com.example.fp_cabs.model.AuthUiState
 import com.example.fp_cabs.model.ProfileStats
 import com.example.fp_cabs.ui.components.CabsDialog
@@ -101,6 +85,7 @@ import kotlinx.coroutines.delay
 fun ProfileScreen(
     uiState: AuthUiState,
     onSetDarkTheme: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
     onLogoutClick: () -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -137,7 +122,7 @@ fun ProfileScreen(
         }
 
         item(key = "settings") {
-            Staggered(index = 1) { SettingsSection() }
+            Staggered(index = 1) { SettingsSection(onOpenSettings = onOpenSettings) }
         }
 
         item(key = "logout") {
@@ -374,171 +359,62 @@ private fun StatLine(value: Int, label: String) {
 // Pengaturan
 // ---------------------------------------------------------------------------------------------
 
-private enum class AppPermission(
-    val label: String,
-    val purpose: String,
-    val icon: ImageVector,
-    val manifestNames: Array<String>
-) {
-    LOCATION(
-        "Lokasi",
-        "Memandu rute dan mendeteksi saat kamu tiba",
-        Icons.Outlined.LocationOn,
-        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-    ),
-    CAMERA(
-        "Kamera",
-        "Mengambil foto untuk album perjalanan",
-        Icons.Outlined.CameraAlt,
-        arrayOf(Manifest.permission.CAMERA)
-    );
-
-    fun isGranted(context: Context): Boolean = manifestNames.any {
-        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
-    }
-}
-
-/**
- * Status izin dibaca ulang setiap layar kembali aktif (misalnya setelah pengguna mengubahnya di
- * Pengaturan sistem). Ketuk izin yang belum aktif untuk memintanya; kalau sistem sudah tidak mau
- * menampilkan dialog lagi, atau izinnya sudah aktif, ketukan membuka halaman izin aplikasi.
- */
 @Composable
-private fun SettingsSection() {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var refreshTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refreshTick++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    // Izin yang sudah pernah diminta lewat dialog; ketukan berikutnya membuka Pengaturan sistem.
-    var asked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        refreshTick++
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "Pengaturan",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(top = 8.dp)
-        )
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                SectionCaption("Izin aplikasi")
-                AppPermission.entries.forEachIndexed { index, permission ->
-                    val granted = remember(refreshTick) { permission.isGranted(context) }
-                    PermissionRow(
-                        permission = permission,
-                        granted = granted,
-                        onClick = {
-                            if (granted || permission.name in asked) {
-                                openAppSettings(context)
-                            } else {
-                                asked = asked + permission.name
-                                launcher.launch(permission.manifestNames)
-                            }
-                        }
-                    )
-                    if (index < AppPermission.entries.lastIndex) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(start = 64.dp, end = 16.dp)
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                SectionCaption("Tentang")
-                SettingsRow(icon = Icons.Outlined.Info, label = "Versi aplikasi") {
-                    Text(
-                        text = BuildConfig.VERSION_NAME,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = LocalCabsColors.current.textMuted
+private fun SettingsSection(onOpenSettings: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(onClickLabel = "Buka pengaturan", onClick = onOpenSettings)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Settings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Pengaturan",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = LocalCabsColors.current.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(start = 64.dp, end = 16.dp)
+            )
+            SettingsRow(icon = Icons.Outlined.Info, label = "Versi aplikasi") {
+                Text(
+                    text = BuildConfig.VERSION_NAME,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = LocalCabsColors.current.textMuted
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun SectionCaption(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = LocalCabsColors.current.textMuted,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp)
-    )
-}
-
-@Composable
-private fun PermissionRow(permission: AppPermission, granted: Boolean, onClick: () -> Unit) {
-    val colors = LocalCabsColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = if (granted) "Buka pengaturan izin" else "Izinkan ${permission.label}", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(permission.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = permission.label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = permission.purpose,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted
-            )
-        }
-        AnimatedContent(
-            targetState = granted,
-            transitionSpec = {
-                (fadeIn(tween(220)) + scaleIn(initialScale = 0.7f, animationSpec = spring(dampingRatio = 0.55f)))
-                    .togetherWith(fadeOut(tween(120)))
-            },
-            label = "permission_status"
-        ) { on ->
-            StatusPill(
-                text = if (on) "Aktif" else "Izinkan",
-                container = if (on) colors.successContainer else MaterialTheme.colorScheme.primary,
-                content = if (on) colors.success else MaterialTheme.colorScheme.onPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun StatusPill(text: String, container: Color, content: Color) {
-    Surface(shape = CircleShape, color = container) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = content,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-        )
     }
 }
 
@@ -547,7 +423,7 @@ private fun SettingsRow(icon: ImageVector, label: String, trailing: @Composable 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -568,12 +444,6 @@ private fun SettingsRow(icon: ImageVector, label: String, trailing: @Composable 
         )
         trailing()
     }
-}
-
-private fun openAppSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
 }
 
 /** "Muhammad Khosy" → "MK", "budi" → "B"; kalau nama kosong pakai huruf pertama email. */

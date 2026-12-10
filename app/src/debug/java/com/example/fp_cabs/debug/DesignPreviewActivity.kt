@@ -120,7 +120,7 @@ class DesignPreviewActivity : ComponentActivity() {
                                 UserProfile("debug", "Muhammad Khosy", "khosy@example.com", 0L),
                                 null, ProfileStats(2, 3, 2, 24)
                             ),
-                            onSetDarkTheme = {}, onLogoutClick = {}, contentPadding = it
+                            onSetDarkTheme = {}, onOpenSettings = {}, onLogoutClick = {}, contentPadding = it
                         )
                     }
                     "album" -> WithNavBar("album") { AlbumPreview(it, SampleData.albumState(photos)) }

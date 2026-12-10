@@ -78,11 +78,11 @@ public final class ItineraryScheduler {
                 );
 
                 notifyStage(progressListener, Stage.GEOCODING);
-                Double cityLat = startLat;
-                Double cityLng = startLng;
+                Double cityLat = null;
+                Double cityLng = null;
                 if (!itinerary.getCity().isEmpty()) {
                     try {
-                        GeocodedPlace cityPlace = tomTomClient.geocodePlace(itinerary.getCity(), startLat, startLng);
+                        GeocodedPlace cityPlace = tomTomClient.geocodeCity(itinerary.getCity());
                         if (cityPlace != null) {
                             cityLat = cityPlace.getLat();
                             cityLng = cityPlace.getLng();
@@ -90,8 +90,12 @@ public final class ItineraryScheduler {
                     } catch (Exception ignored) {
                     }
                 }
+                if (cityLat == null || cityLng == null) {
+                    cityLat = startLat;
+                    cityLng = startLng;
+                }
 
-                verifyStopsCoordinatesParallel(itinerary, cityLat, cityLng);
+                verifyStopsCoordinatesParallel(itinerary, cityLat, cityLng, startLocationLabel, startLat, startLng);
 
                 notifyStage(progressListener, Stage.ROUTING);
                 recalculateAllDaysBlocking(itinerary);
@@ -124,21 +128,57 @@ public final class ItineraryScheduler {
 
     private void verifyStopsCoordinatesParallel(
             @NonNull Itinerary itinerary,
-            @Nullable Double biasLat,
-            @Nullable Double biasLng
+            @Nullable Double cityLat,
+            @Nullable Double cityLng,
+            @Nullable String startLocationLabel,
+            @Nullable Double startLat,
+            @Nullable Double startLng
     ) {
         List<ItineraryStop> stops = itinerary.getStops();
         if (stops.isEmpty()) return;
 
+        String city = itinerary.getCity().trim();
         List<Callable<Void>> tasks = new ArrayList<>();
         for (ItineraryStop stop : stops) {
             tasks.add(() -> {
+                if (startLat != null && startLng != null
+                        && PlaceGeocodeMatcher.matchesStartLabel(stop.getName(), startLocationLabel)) {
+                    stop.setLat(startLat);
+                    stop.setLng(startLng);
+                    stop.setAddress(startLocationLabel != null ? startLocationLabel : stop.getAddress());
+                    stop.setGeocodeVerified(true);
+                    return null;
+                }
+
                 GeocodedPlace found = null;
+                String expectedName = PlaceGeocodeMatcher.cleanQuery(stop.getName(), null);
+                if (expectedName.isEmpty()) {
+                    expectedName = stop.getName();
+                }
+
                 try {
-                    found = tomTomClient.geocodePlace(stop.getSearchQuery(), biasLat, biasLng);
-                    if (found == null && !stop.getName().isEmpty()) {
-                        String fallbackQuery = stop.getName() + (itinerary.getCity().isEmpty() ? "" : ", " + itinerary.getCity());
-                        found = tomTomClient.geocodePlace(fallbackQuery, biasLat, biasLng);
+                    String primaryQuery = appendCityIfMissing(stop.getSearchQuery(), city);
+                    if (!primaryQuery.isEmpty()) {
+                        found = tomTomClient.geocodeVerifiedPlace(primaryQuery, expectedName, city, cityLat, cityLng);
+                    }
+                    String cleanedWithCity = PlaceGeocodeMatcher.cleanQuery(stop.getName(), city);
+                    if (found == null && !cleanedWithCity.isEmpty() && !cleanedWithCity.equalsIgnoreCase(primaryQuery)) {
+                        found = tomTomClient.geocodeVerifiedPlace(cleanedWithCity, expectedName, city, cityLat, cityLng);
+                    }
+                    String mainCity = PlaceGeocodeMatcher.stripIndonesianSubRegion(city);
+                    if (found == null && !mainCity.isEmpty() && !mainCity.equalsIgnoreCase(city)) {
+                        String cleanedWithMainCity = PlaceGeocodeMatcher.cleanQuery(stop.getName(), mainCity);
+                        if (!cleanedWithMainCity.isEmpty()
+                                && !cleanedWithMainCity.equalsIgnoreCase(primaryQuery)
+                                && !cleanedWithMainCity.equalsIgnoreCase(cleanedWithCity)) {
+                            found = tomTomClient.geocodeVerifiedPlace(cleanedWithMainCity, expectedName, mainCity, cityLat, cityLng);
+                        }
+                    }
+                    if (found == null && !stop.getName().trim().isEmpty()) {
+                        String fallbackQuery = appendCityIfMissing(stop.getName(), city);
+                        if (!fallbackQuery.equalsIgnoreCase(primaryQuery) && !fallbackQuery.equalsIgnoreCase(cleanedWithCity)) {
+                            found = tomTomClient.geocodeVerifiedPlace(fallbackQuery, expectedName, city, cityLat, cityLng);
+                        }
                     }
                 } catch (Exception ignored) {
                 }
@@ -149,10 +189,8 @@ public final class ItineraryScheduler {
                     stop.setAddress(found.getFormattedAddress());
                     stop.setGeocodeVerified(true);
                 } else {
-                    if (biasLat != null && biasLng != null) {
-                        stop.setLat(biasLat);
-                        stop.setLng(biasLng);
-                    }
+                    stop.setLat(0.0);
+                    stop.setLng(0.0);
                     stop.setGeocodeVerified(false);
                 }
                 return null;
@@ -166,6 +204,14 @@ public final class ItineraryScheduler {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    @NonNull
+    private static String appendCityIfMissing(@Nullable String query, @NonNull String city) {
+        String q = query != null ? query.trim() : "";
+        if (q.isEmpty() || city.isEmpty()) return q;
+        if (q.toLowerCase().contains(city.toLowerCase())) return q;
+        return q + ", " + city;
     }
 
     private void recalculateAllDaysBlocking(@NonNull Itinerary itinerary) {
@@ -192,14 +238,33 @@ public final class ItineraryScheduler {
             return;
         }
 
-        dayStops.get(0).setTravelDistanceFromPrevM(0);
-        dayStops.get(0).setTravelDurationFromPrevMin(0);
+        for (ItineraryStop s : dayStops) {
+            s.setTravelDistanceFromPrevM(0);
+            s.setTravelDurationFromPrevMin(0);
+        }
+
+        List<ItineraryStop> verifiedStops = new ArrayList<>();
+        for (ItineraryStop s : dayStops) {
+            if (s.isGeocodeVerified() && (s.getLat() != 0.0 || s.getLng() != 0.0)) {
+                verifiedStops.add(s);
+            }
+        }
 
         List<double[]> waypoints = new ArrayList<>();
-        for (ItineraryStop s : dayStops) {
-            if (s.getLat() != 0.0 || s.getLng() != 0.0) {
-                waypoints.add(new double[]{s.getLat(), s.getLng()});
+        List<Integer> waypointStopIndices = new ArrayList<>();
+        for (int i = 0; i < verifiedStops.size(); i++) {
+            ItineraryStop s = verifiedStops.get(i);
+            if (!waypoints.isEmpty()) {
+                double[] prevPt = waypoints.get(waypoints.size() - 1);
+                double samePlaceDist = GeoGeometryUtils.haversineDistanceMeters(
+                        prevPt[0], prevPt[1], s.getLat(), s.getLng()
+                );
+                if (samePlaceDist < 50.0) {
+                    continue;
+                }
             }
+            waypoints.add(new double[]{s.getLat(), s.getLng()});
+            waypointStopIndices.add(i);
         }
 
         DayRoute dayRoute = new DayRoute();
@@ -214,19 +279,20 @@ public final class ItineraryScheduler {
                 dayRoute.setEncodedPolyline(route.getEncodedPolyline());
 
                 List<RouteResult.LegInfo> legs = route.getLegs();
-                for (int i = 1; i < dayStops.size(); i++) {
-                    if (i - 1 < legs.size()) {
-                        RouteResult.LegInfo leg = legs.get(i - 1);
-                        dayStops.get(i).setTravelDistanceFromPrevM(leg.getDistanceMeters());
-                        dayStops.get(i).setTravelDurationFromPrevMin(Math.max(1, Math.round(leg.getDurationSeconds() / 60f)));
+                for (int k = 1; k < waypointStopIndices.size(); k++) {
+                    if (k - 1 < legs.size()) {
+                        RouteResult.LegInfo leg = legs.get(k - 1);
+                        ItineraryStop targetStop = verifiedStops.get(waypointStopIndices.get(k));
+                        targetStop.setTravelDistanceFromPrevM(leg.getDistanceMeters());
+                        targetStop.setTravelDurationFromPrevMin(Math.max(1, Math.round(leg.getDurationSeconds() / 60f)));
                     }
                 }
             } catch (Exception ignored) {
                 // Keep Haversine fallback distances when routing fails
                 int totalDist = 0;
-                for (int i = 1; i < dayStops.size(); i++) {
-                    ItineraryStop prev = dayStops.get(i - 1);
-                    ItineraryStop curr = dayStops.get(i);
+                for (int k = 1; k < waypointStopIndices.size(); k++) {
+                    ItineraryStop prev = verifiedStops.get(waypointStopIndices.get(k - 1));
+                    ItineraryStop curr = verifiedStops.get(waypointStopIndices.get(k));
                     int d = (int) Math.round(GeoGeometryUtils.haversineDistanceMeters(
                             prev.getLat(), prev.getLng(), curr.getLat(), curr.getLng()
                     ));

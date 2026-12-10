@@ -76,7 +76,14 @@ public final class CabsViewModelFactory implements ViewModelProvider.Factory {
     @SuppressWarnings("unchecked")
     public <T extends ViewModel> T create(@NonNull Class<T> modelClass) {
         if (modelClass.isAssignableFrom(AuthViewModel.class)) {
-            return (T) new AuthViewModel(authRepository, itineraryRepository, themePreferenceManager, onboardingPreferences);
+            return (T) new AuthViewModel(
+                    authRepository,
+                    itineraryRepository,
+                    themePreferenceManager,
+                    onboardingPreferences,
+                    photoRepository,
+                    executors
+            );
         }
         if (modelClass.isAssignableFrom(ChatPlannerViewModel.class)) {
             return (T) new ChatPlannerViewModel(geminiApiClient, itineraryScheduler, itineraryRepository, locationTracker, placeNameResolver);

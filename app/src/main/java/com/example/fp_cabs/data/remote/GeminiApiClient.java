@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -101,8 +102,10 @@ public final class GeminiApiClient {
                         "Pertanyaan pilihan WAJIB lewat field questions, bukan ditulis di replyText: tiap pertanyaan punya header (label 1-2 kata, maks 14 huruf, mis. \"Budget\"), question (kalimat tanya singkat), options (2-4 jawaban singkat yang saling berbeda, tanpa \"Lainnya\" karena aplikasi menambahkannya sendiri), dan multiSelect (true kalau boleh pilih lebih dari satu, mis. jenis kuliner). replyText cukup berisi saran ringkas + ajakan menjawab kartu pertanyaan. Kalau ada questions, kosongkan quickReplies. Jangan tanyakan lagi hal yang sudah dijawab pengguna.\n" +
                         "3. Tahap 3: Layani revisi pengguna. Set readyToFinalize=true HANYA setelah 3 informasi utama terkumpul DAN kamu sudah memberi saran awal.\n" +
                         "Set suggestGpsStartPoint=true jika menanyakan titik awal keberangkatan relevan.\n" +
+                        "Field thinking opsional: isi singkat (2-3 poin '- ') HANYA untuk jawaban yang menyusun saran rencana, revisi rute/biaya, atau ringkasan; KOSONGKAN (\"\") untuk sapaan, jawaban singkat, atau sekadar menanyakan detail awal.\n" +
+                        "Format replyText rapi: gunakan **tebal** untuk judul atau nama tempat penting dan daftar '- ', pisahkan bagian dengan baris kosong, jangan pakai '###', tabel, simbol '|', atau baris 'Perjalanan ke ...'.\n" +
                         "Selalu kembalikan JSON murni dengan format:\n" +
-                        "{\"replyText\":\"...\",\"quickReplies\":[\"...\"],\"questions\":[{\"header\":\"...\",\"question\":\"...\",\"options\":[\"...\"],\"multiSelect\":false}],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
+                        "{\"thinking\":\"\",\"replyText\":\"...\",\"quickReplies\":[\"...\"],\"questions\":[{\"header\":\"...\",\"question\":\"...\",\"options\":[\"...\"],\"multiSelect\":false}],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
 
                 JsonObject body = new JsonObject();
                 body.add("systemInstruction", buildTextPartObject(systemPrompt));
@@ -126,17 +129,19 @@ public final class GeminiApiClient {
     private static final String[] DAY_NAMES = {"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"};
 
     /**
-     * Tanggal hari ini untuk prompt. Tanpa ini model menebak tahun sendiri (pernah menghasilkan 2023),
-     * sehingga "besok" atau "akhir pekan" jadi tanggal yang salah.
+     * Tanggal & jam lokal hari ini untuk prompt. Tanpa ini model menebak tahun sendiri (pernah menghasilkan 2023)
+     * atau menyarankan jam yang sudah lewat untuk perjalanan hari ini.
      */
     @NonNull
-    static String todayContext() {
+    public static String todayContext() {
         Calendar now = Calendar.getInstance();
         String date = String.format(Locale.US, "%04d-%02d-%02d",
                 now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH));
+        String time = String.format(Locale.US, "%02d:%02d",
+                now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE));
         String dayName = DAY_NAMES[now.get(Calendar.DAY_OF_WEEK) - 1];
-        return "Hari ini " + dayName + ", " + date + ". Hitung \"besok\", \"akhir pekan\", dan tanggal lain " +
-                "dari tanggal ini, dan jangan pakai tanggal yang sudah lewat.\n";
+        return "Hari ini " + dayName + ", " + date + " pukul " + time + " waktu lokal. Hitung \"besok\", \"akhir pekan\", dan tanggal lain " +
+                "dari tanggal ini, jangan pakai tanggal yang sudah lewat, dan untuk perjalanan hari ini jangan sarankan jam atau sesi yang sudah lewat dari pukul " + time + ".\n";
     }
 
     @NonNull
@@ -159,7 +164,8 @@ public final class GeminiApiClient {
         promptBuilder.append(
                 "Aturan wajib:\n" +
                 "- transportMode harus salah satu dari: drive, motorcycle, walk, bicycle, transit.\n" +
-                "- Setiap stop punya searchQuery yang sangat spesifik beserta nama kota untuk TomTom Geocoding.\n" +
+                "- Setiap stop adalah satu tempat/aktivitas di lokasi fisik nyata. JANGAN membuat stop bertuliskan \"Perjalanan dari X ke Y\" karena rute antar-tempat dihitung otomatis oleh sistem.\n" +
+                "- searchQuery WAJIB berisi SATU lokasi fisik nyata yang spesifik untuk TomTom Geocoding (format: \"Nama Tempat Resmi, Jalan/Kawasan, Kota\"), TANPA kata kerja aktivitas (jangan tulis \"Makan siang di...\" atau tanda kurung).\n" +
                 "- category wajib salah satu dari: " + PlaceCategory.promptList() + ".\n" +
                 "- startTime & endTime berformat HH:mm, kronologis per dayNumber (1..totalDays).\n" +
                 "- notes boleh diisi tips penting yang ringkas, atau string kosong \"\" jika tidak ada catatan khusus.\n" +
@@ -307,8 +313,12 @@ public final class GeminiApiClient {
     public static AiChatResponse parseChatResponse(@NonNull String rawText) {
         String cleaned = stripMarkdownFences(rawText);
         try {
-            JsonObject obj = JsonParser.parseString(cleaned).getAsJsonObject();
-            String reply = getStringOrDefault(obj, "replyText", cleaned);
+            JsonObject obj = extractJsonObject(cleaned);
+            if (obj == null) {
+                return recoverTruncatedChatResponse(cleaned);
+            }
+            String reply = normalizeModelText(getStringOrDefault(obj, "replyText", cleaned));
+            String thinking = normalizeModelText(getStringOrDefault(obj, "thinking", ""));
             List<String> quickReplies = new ArrayList<>();
             if (obj.has("quickReplies") && obj.get("quickReplies").isJsonArray()) {
                 for (JsonElement el : obj.getAsJsonArray("quickReplies")) {
@@ -325,10 +335,125 @@ public final class GeminiApiClient {
             List<AiQuestion> questions = parseQuestions(obj);
             // Kartu pertanyaan menggantikan tombol balasan cepat supaya tidak ada dua cara menjawab.
             if (!questions.isEmpty()) quickReplies.clear();
-            return new AiChatResponse(reply, quickReplies, suggestGps, ready, questions);
+            return new AiChatResponse(reply, quickReplies, suggestGps, ready, questions, thinking);
         } catch (Exception ignored) {
-            return new AiChatResponse(cleaned, null, false, false);
+            return recoverTruncatedChatResponse(cleaned);
         }
+    }
+
+    @Nullable
+    private static JsonObject extractJsonObject(@NonNull String text) {
+        int start = text.indexOf('{');
+        if (start < 0) return null;
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (c == '\\' && inString) {
+                escaped = true;
+                continue;
+            }
+            if (c == '"') {
+                inString = !inString;
+                continue;
+            }
+            if (!inString) {
+                if (c == '{') depth++;
+                else if (c == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        String slice = text.substring(start, i + 1);
+                        JsonElement parsed = JsonParser.parseString(slice);
+                        return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    @NonNull
+    private static AiChatResponse recoverTruncatedChatResponse(@NonNull String cleaned) {
+        String recoveredReply = extractPartialJsonStringField(cleaned, "replyText");
+        String recoveredThinking = extractPartialJsonStringField(cleaned, "thinking");
+        if (!recoveredReply.isEmpty()) {
+            return new AiChatResponse(
+                    normalizeModelText(recoveredReply),
+                    Collections.emptyList(),
+                    false,
+                    false,
+                    Collections.emptyList(),
+                    normalizeModelText(recoveredThinking)
+            );
+        }
+        String trimmed = cleaned.trim();
+        if (trimmed.startsWith("{")) {
+            return new AiChatResponse(
+                    "Maaf, respons AI terpotong. Coba kirim ulang atau lanjutkan dengan pesan singkat.",
+                    Collections.emptyList(),
+                    false,
+                    false,
+                    Collections.emptyList(),
+                    normalizeModelText(recoveredThinking)
+            );
+        }
+        return new AiChatResponse(normalizeModelText(cleaned), null, false, false);
+    }
+
+    @NonNull
+    private static String extractPartialJsonStringField(@NonNull String json, @NonNull String fieldName) {
+        String marker = "\"" + fieldName + "\"";
+        int keyIdx = json.indexOf(marker);
+        if (keyIdx < 0) return "";
+        int colonIdx = json.indexOf(':', keyIdx + marker.length());
+        if (colonIdx < 0) return "";
+        int startQuote = -1;
+        for (int i = colonIdx + 1; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (!Character.isWhitespace(c)) {
+                if (c == '"') {
+                    startQuote = i + 1;
+                }
+                break;
+            }
+        }
+        if (startQuote < 0) return "";
+        StringBuilder sb = new StringBuilder();
+        boolean escaped = false;
+        for (int i = startQuote; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (escaped) {
+                switch (c) {
+                    case 'n': sb.append('\n'); break;
+                    case 'r': break;
+                    case 't': sb.append('\t'); break;
+                    case '"': sb.append('"'); break;
+                    case '\\': sb.append('\\'); break;
+                    default: sb.append(c); break;
+                }
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '"') {
+                break;
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    @NonNull
+    private static String normalizeModelText(@NonNull String text) {
+        return text.replace("\\r\\n", "\n")
+                .replace("\r\n", "\n")
+                .replace("\\n", "\n")
+                .trim();
     }
 
     @NonNull

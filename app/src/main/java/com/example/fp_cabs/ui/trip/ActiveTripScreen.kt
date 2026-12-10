@@ -354,8 +354,8 @@ fun ActiveTripScreen(
                             onOpenCamera(
                                 itinerary.id,
                                 itinerary.currentDayNumber,
-                                activeStop?.id,
-                                activeStop?.name ?: itinerary.title,
+                                null,
+                                "Dalam perjalanan",
                                 uiState.userLat,
                                 uiState.userLng
                             )

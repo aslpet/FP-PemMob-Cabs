@@ -35,6 +35,7 @@ public final class CameraCaptureManager {
     private ImageCapture imageCapture;
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private int flashMode = ImageCapture.FLASH_MODE_AUTO;
+    private int bindGeneration = 0;
 
     public CameraCaptureManager(
             @NonNull Context context,
@@ -57,14 +58,18 @@ public final class CameraCaptureManager {
     public void bindCamera(
             @NonNull LifecycleOwner lifecycleOwner,
             @NonNull PreviewView previewView,
-            @NonNull ResultCallback<Void> callback
+            @NonNull ResultCallback<Boolean> callback
     ) {
+        final int gen = ++bindGeneration;
         ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(appContext);
         future.addListener(() -> {
+            if (gen != bindGeneration) {
+                return;
+            }
             try {
                 cameraProvider = future.get();
                 rebindUseCases(lifecycleOwner, previewView);
-                callback.onSuccess(null);
+                callback.onSuccess(Boolean.TRUE);
             } catch (Exception e) {
                 callback.onError(e.getLocalizedMessage() != null ? e.getLocalizedMessage() : "Gagal membuka kamera.");
             }
@@ -72,10 +77,21 @@ public final class CameraCaptureManager {
     }
 
     public void toggleLensFacing(@NonNull LifecycleOwner lifecycleOwner, @NonNull PreviewView previewView) {
-        lensFacing = (lensFacing == CameraSelector.LENS_FACING_BACK)
+        if (cameraProvider == null) return;
+        int nextFacing = (lensFacing == CameraSelector.LENS_FACING_BACK)
                 ? CameraSelector.LENS_FACING_FRONT
                 : CameraSelector.LENS_FACING_BACK;
-        rebindUseCases(lifecycleOwner, previewView);
+        CameraSelector nextSelector = new CameraSelector.Builder()
+                .requireLensFacing(nextFacing)
+                .build();
+        try {
+            if (!cameraProvider.hasCamera(nextSelector)) {
+                return;
+            }
+            lensFacing = nextFacing;
+            rebindUseCases(lifecycleOwner, previewView);
+        } catch (Exception ignored) {
+        }
     }
 
     public int cycleFlashMode() {
@@ -107,6 +123,21 @@ public final class CameraCaptureManager {
         CameraSelector selector = new CameraSelector.Builder()
                 .requireLensFacing(lensFacing)
                 .build();
+        try {
+            if (!cameraProvider.hasCamera(selector)) {
+                int fallbackFacing = (lensFacing == CameraSelector.LENS_FACING_BACK)
+                        ? CameraSelector.LENS_FACING_FRONT
+                        : CameraSelector.LENS_FACING_BACK;
+                CameraSelector fallbackSelector = new CameraSelector.Builder()
+                        .requireLensFacing(fallbackFacing)
+                        .build();
+                if (cameraProvider.hasCamera(fallbackSelector)) {
+                    lensFacing = fallbackFacing;
+                    selector = fallbackSelector;
+                }
+            }
+        } catch (Exception ignored) {
+        }
 
         cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture);
     }
@@ -161,6 +192,7 @@ public final class CameraCaptureManager {
     }
 
     public void unbind() {
+        bindGeneration++;
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
         }

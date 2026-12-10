@@ -9,6 +9,7 @@ sealed class Screen(val route: String) {
     data object Planner : Screen("planner")
     data object Album : Screen("album")
     data object Profile : Screen("profile")
+    data object Settings : Screen("settings")
 
     data object Preview : Screen("preview/{itineraryId}") {
         fun createRoute(itineraryId: String): String =

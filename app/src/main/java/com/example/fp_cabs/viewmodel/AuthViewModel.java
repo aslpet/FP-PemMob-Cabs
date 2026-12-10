@@ -11,12 +11,16 @@ import com.example.fp_cabs.data.local.OnboardingPreferences;
 import com.example.fp_cabs.data.local.ThemePreferenceManager;
 import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
+import com.example.fp_cabs.data.repository.PhotoRepository;
 import com.example.fp_cabs.model.AuthUiState;
 import com.example.fp_cabs.model.Itinerary;
+import com.example.fp_cabs.model.ItineraryStatus;
 import com.example.fp_cabs.model.ProfileStats;
 import com.example.fp_cabs.model.UserProfile;
+import com.example.fp_cabs.util.AppExecutors;
 import com.example.fp_cabs.util.ResultCallback;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -27,6 +31,10 @@ public final class AuthViewModel extends ViewModel {
     private final ItineraryRepository itineraryRepository;
     private final ThemePreferenceManager themePreferenceManager;
     private final OnboardingPreferences onboardingPreferences;
+    @Nullable
+    private final PhotoRepository photoRepository;
+    @Nullable
+    private final AppExecutors executors;
     private final MutableLiveData<AuthUiState> uiState;
 
     @Nullable
@@ -39,10 +47,23 @@ public final class AuthViewModel extends ViewModel {
             @NonNull ThemePreferenceManager themePreferenceManager,
             @NonNull OnboardingPreferences onboardingPreferences
     ) {
+        this(authRepository, itineraryRepository, themePreferenceManager, onboardingPreferences, null, null);
+    }
+
+    public AuthViewModel(
+            @NonNull AuthRepository authRepository,
+            @NonNull ItineraryRepository itineraryRepository,
+            @NonNull ThemePreferenceManager themePreferenceManager,
+            @NonNull OnboardingPreferences onboardingPreferences,
+            @Nullable PhotoRepository photoRepository,
+            @Nullable AppExecutors executors
+    ) {
         this.authRepository = authRepository;
         this.itineraryRepository = itineraryRepository;
         this.themePreferenceManager = themePreferenceManager;
         this.onboardingPreferences = onboardingPreferences;
+        this.photoRepository = photoRepository;
+        this.executors = executors;
 
         UserProfile current = authRepository.getCurrentUserProfile();
         this.uiState = new MutableLiveData<>(new AuthUiState(
@@ -195,9 +216,44 @@ public final class AuthViewModel extends ViewModel {
 
     private void updateCountsFromItineraries(@Nullable List<Itinerary> list) {
         AuthUiState current = uiState.getValue();
-        if (current != null) {
-            uiState.setValue(current.withStats(ProfileStats.from(list)));
+        if (current == null) return;
+        ProfileStats baseStats = ProfileStats.from(list);
+        uiState.setValue(current.withStats(baseStats));
+
+        UserProfile profile = current.getUserProfile();
+        if (list == null || list.isEmpty() || profile == null || photoRepository == null || executors == null) {
+            return;
         }
+        String uid = profile.getUid();
+        List<Itinerary> snapshot = new ArrayList<>();
+        for (Itinerary item : list) {
+            if (item != null && ItineraryStatus.FINISHED.equals(item.getStatus())) {
+                snapshot.add(item.copy());
+            }
+        }
+        if (snapshot.isEmpty()) return;
+
+        executors.io().execute(() -> {
+            int reconciledPhotos = 0;
+            for (Itinerary item : snapshot) {
+                int localCount = photoRepository.getPhotoCountSync(uid, item.getId());
+                reconciledPhotos += Math.max(Math.max(0, item.getPhotoCount()), localCount);
+            }
+            if (reconciledPhotos != baseStats.getPhotoCount()) {
+                ProfileStats updated = new ProfileStats(
+                        baseStats.getSavedCount(),
+                        baseStats.getFinishedCount(),
+                        baseStats.getCitiesVisited(),
+                        reconciledPhotos
+                );
+                executors.runOnMain(() -> {
+                    AuthUiState latest = uiState.getValue();
+                    if (latest != null && latest.isLoggedIn()) {
+                        uiState.setValue(latest.withStats(updated));
+                    }
+                });
+            }
+        });
     }
 
     private void postError(@NonNull String message) {

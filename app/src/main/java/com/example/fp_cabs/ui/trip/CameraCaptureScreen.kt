@@ -112,8 +112,8 @@ fun CameraCaptureScreen(
 
     DisposableEffect(hasPermission, lifecycleOwner) {
         if (hasPermission) {
-            cameraManager.bindCamera(lifecycleOwner, previewView, object : ResultCallback<Void> {
-                override fun onSuccess(result: Void) {}
+            cameraManager.bindCamera(lifecycleOwner, previewView, object : ResultCallback<Boolean> {
+                override fun onSuccess(result: Boolean) {}
                 override fun onError(errorMessage: String) {
                     Toast.makeText(context, errorMessage, Toast.LENGTH_SHORT).show()
                 }
@@ -155,7 +155,7 @@ fun CameraCaptureScreen(
             .navigationBarsPadding()
     ) {
         Text(
-            text = stopName,
+            text = stopName.ifBlank { "Dalam perjalanan" },
             style = MaterialTheme.typography.labelMedium,
             color = onCameraColor.copy(alpha = 0.8f),
             maxLines = 1,

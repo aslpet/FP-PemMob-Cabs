@@ -17,6 +17,7 @@ import com.example.fp_cabs.data.repository.AuthRepository;
 import com.example.fp_cabs.data.repository.ItineraryRepository;
 import com.example.fp_cabs.data.repository.PhotoRepository;
 import com.example.fp_cabs.domain.GeoGeometryUtils;
+import com.example.fp_cabs.domain.PlaceGeocodeMatcher;
 import com.example.fp_cabs.domain.TravelDistanceAccumulator;
 import com.example.fp_cabs.domain.TripNavigationEngine;
 import com.example.fp_cabs.model.DayRoute;
@@ -82,7 +83,10 @@ public final class ActiveTripViewModel extends ViewModel {
     private double distanceToActiveMeters = 0.0;
     private int etaMinutes = 0;
     private int activeStopPhotoCount = 0;
+    private int tripLocalPhotoCount = 0;
     private boolean sensorsStarted = false;
+    @Nullable
+    private String lastUserRoutedStopId = null;
 
     @Nullable
     private LiveData<List<TripPhotoEntity>> stopPhotoSource;
@@ -92,6 +96,28 @@ public final class ActiveTripViewModel extends ViewModel {
         activeStopPhotoCount = list != null ? list.size() : 0;
         publishState(false, false, false, null);
     };
+
+    @Nullable
+    private LiveData<List<TripPhotoEntity>> tripPhotoSource;
+    @Nullable
+    private String observedPhotoItineraryId;
+    private final Observer<List<TripPhotoEntity>> tripPhotoObserver = this::onTripPhotosChanged;
+
+    private void onTripPhotosChanged(@Nullable List<TripPhotoEntity> list) {
+        int existing = 0;
+        if (list != null) {
+            for (TripPhotoEntity p : list) {
+                if (photoRepository.fileExists(p.filePath)) {
+                    existing++;
+                }
+            }
+        }
+        tripLocalPhotoCount = existing;
+        if (workingItinerary != null && existing > workingItinerary.getPhotoCount()) {
+            workingItinerary.setPhotoCount(existing);
+        }
+        publishState(false, false, false, null);
+    }
 
     public ActiveTripViewModel(
             @NonNull AuthRepository authRepository,
@@ -142,8 +168,10 @@ public final class ActiveTripViewModel extends ViewModel {
                 if (!ItineraryStatus.IN_PROGRESS.equals(workingItinerary.getStatus())) {
                     workingItinerary.setStatus(ItineraryStatus.IN_PROGRESS);
                 }
+                lastUserRoutedStopId = null;
                 ensureActiveStopExists();
                 recomputeActiveRouteFromUserOrDay();
+                attachTripPhotoObserver();
                 attachStopPhotoObserver();
                 publishState(false, false, false, null);
             }
@@ -171,6 +199,7 @@ public final class ActiveTripViewModel extends ViewModel {
         sensorsStarted = false;
         locationTracker.stopTracking();
         compassManager.stop();
+        distanceAccumulator.reset();
     }
 
     private void onLocationUpdated(@NonNull Location location) {
@@ -190,10 +219,20 @@ public final class ActiveTripViewModel extends ViewModel {
 
         accumulateTraveledDistance(location);
 
-        // Rute masih kosong (mis. permintaan sebelumnya gagal karena offline): coba lagi, tapi
-        // jangan di setiap update GPS. Tanpa jeda ini, API routing dibanjiri tiap ±2,5 detik.
+        // Hitung rute langsung dari posisi GPS pengguna pada fix pertama untuk stop aktif saat ini.
         long now = System.currentTimeMillis();
-        if ("[]".equals(activeRoutePolyline) && !routeRequestInFlight
+        boolean hasValidCoords = activeStop.isGeocodeVerified()
+                && (activeStop.getLat() != 0.0 || activeStop.getLng() != 0.0);
+        if (!hasValidCoords) {
+            distanceToActiveMeters = 0.0;
+            etaMinutes = 0;
+            publishState(false, false, false, null);
+            return;
+        }
+        if (!activeStop.getId().equals(lastUserRoutedStopId) && !routeRequestInFlight) {
+            lastUserRoutedStopId = activeStop.getId();
+            rerouteToActiveStop(userLat, userLng, activeStop);
+        } else if (hasValidCoords && "[]".equals(activeRoutePolyline) && !routeRequestInFlight
                 && now - lastRouteRequestMs >= EMPTY_ROUTE_RETRY_MS) {
             recomputeActiveRouteFromUserOrDay();
         }
@@ -349,12 +388,20 @@ public final class ActiveTripViewModel extends ViewModel {
                 // Verify geocoding for any new/adjusted stops
                 for (ItineraryStop s : suggestion.getAdjustedStops()) {
                     try {
-                        GeocodedPlace place = tomTomClient.geocodePlace(s.getSearchQuery(), lat, lng);
+                        String expected = PlaceGeocodeMatcher.cleanQuery(s.getName(), null);
+                        if (expected.isEmpty()) expected = s.getName();
+                        GeocodedPlace place = tomTomClient.geocodeVerifiedPlace(
+                                s.getSearchQuery(), expected, city, lat, lng
+                        );
                         if (place != null) {
                             s.setLat(place.getLat());
                             s.setLng(place.getLng());
                             s.setAddress(place.getFormattedAddress());
                             s.setGeocodeVerified(true);
+                        } else {
+                            s.setLat(0.0);
+                            s.setLng(0.0);
+                            s.setGeocodeVerified(false);
                         }
                     } catch (Exception ignored) {
                     }
@@ -471,6 +518,14 @@ public final class ActiveTripViewModel extends ViewModel {
 
     private void rerouteToActiveStop(double fromLat, double fromLng, @NonNull ItineraryStop targetStop) {
         if (workingItinerary == null) return;
+        if (!targetStop.isGeocodeVerified() || (targetStop.getLat() == 0.0 && targetStop.getLng() == 0.0)) {
+            activeRoutePolyline = "[]";
+            activeRoutePoints = Collections.emptyList();
+            distanceToActiveMeters = 0.0;
+            etaMinutes = 0;
+            publishState(false, false, false, null);
+            return;
+        }
         String mode = workingItinerary.getTransportMode();
         List<double[]> waypoints = new ArrayList<>();
         waypoints.add(new double[]{fromLat, fromLng});
@@ -506,6 +561,9 @@ public final class ActiveTripViewModel extends ViewModel {
         if (workingItinerary == null) return;
         String uid = authRepository.getCurrentUserId();
         if (uid == null) return;
+        if (tripLocalPhotoCount > workingItinerary.getPhotoCount()) {
+            workingItinerary.setPhotoCount(tripLocalPhotoCount);
+        }
         itineraryRepository.saveItinerary(uid, workingItinerary, new ResultCallback<>() {
             @Override
             public void onSuccess(@NonNull Itinerary saved) {
@@ -517,6 +575,21 @@ public final class ActiveTripViewModel extends ViewModel {
                 // Non-blocking save failure during active trip
             }
         });
+    }
+
+    private void attachTripPhotoObserver() {
+        if (workingItinerary == null) return;
+        String uid = authRepository.getCurrentUserId();
+        String itineraryId = workingItinerary.getId();
+        if (uid == null || itineraryId.isEmpty()) return;
+        if (itineraryId.equals(observedPhotoItineraryId)) return;
+
+        if (tripPhotoSource != null) {
+            tripPhotoSource.removeObserver(tripPhotoObserver);
+        }
+        observedPhotoItineraryId = itineraryId;
+        tripPhotoSource = photoRepository.observePhotosByItinerary(uid, itineraryId);
+        tripPhotoSource.observeForever(tripPhotoObserver);
     }
 
     private void attachStopPhotoObserver() {
@@ -579,6 +652,9 @@ public final class ActiveTripViewModel extends ViewModel {
         stopSensors();
         if (stopPhotoSource != null) {
             stopPhotoSource.removeObserver(stopPhotoObserver);
+        }
+        if (tripPhotoSource != null) {
+            tripPhotoSource.removeObserver(tripPhotoObserver);
         }
     }
 }

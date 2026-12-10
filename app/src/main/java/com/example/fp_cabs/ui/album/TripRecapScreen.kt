@@ -134,10 +134,10 @@ fun TripRecapScreen(
         }
 
         val doneCount = itinerary.stops.count { it.status == StopStatus.DONE }
-        val skippedCount = itinerary.stops.count { it.status == StopStatus.SKIPPED }
         val selectedDay = uiState.selectedRecapDay
         val filteredStops = if (selectedDay == 0) itinerary.stops else itinerary.stops.filter { it.dayNumber == selectedDay }
         val filteredPhotos = if (selectedDay == 0) uiState.recapPhotos else uiState.recapPhotos.filter { it.dayNumber == selectedDay }
+        val totalPhotoCount = maxOf(itinerary.photoCount, uiState.recapPhotos.size)
         val coverPath = uiState.recapPhotos.firstOrNull()?.filePath
 
         LazyColumn(
@@ -154,28 +154,13 @@ fun TripRecapScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DialogStatTile("$doneCount/${itinerary.stops.size}", "Dikunjungi", Modifier.weight(1f))
-                        // Jarak yang benar-benar ditempuh (GPS) lebih bermakna; jarak rute jadi cadangan.
-                        val traveled = uiState.recapTraveledMeters
-                        DialogStatTile(
-                            when {
-                                traveled > 0 -> Formatters.distance(traveled)
-                                itinerary.totalDistanceMeters > 0 -> Formatters.distance(itinerary.totalDistanceMeters.toDouble())
-                                else -> "–"
-                            },
-                            if (traveled > 0) "Ditempuh" else "Jarak rute",
-                            Modifier.weight(1f)
-                        )
-                        DialogStatTile("${itinerary.photoCount}", "Foto", Modifier.weight(1f))
+                        val traveled = uiState.recapTraveledMeters.coerceAtLeast(0.0)
+                        DialogStatTile(Formatters.distance(traveled), "Ditempuh", Modifier.weight(1f))
+                        DialogStatTile("$totalPhotoCount", "Foto", Modifier.weight(1f))
                     }
-                    val notes = buildList {
-                        if (skippedCount > 0) add("$skippedCount tempat dilewati.")
-                        if (uiState.recapTraveledMeters > 0 && itinerary.totalDistanceMeters > 0) {
-                            add("Rute yang direncanakan ${Formatters.distance(itinerary.totalDistanceMeters.toDouble())}.")
-                        }
-                    }
-                    if (notes.isNotEmpty()) {
+                    if (uiState.recapTraveledMeters > 0 && itinerary.totalDistanceMeters > 0) {
                         Text(
-                            text = notes.joinToString(" "),
+                            text = "Rute yang direncanakan ${Formatters.distance(itinerary.totalDistanceMeters.toDouble())}.",
                             style = MaterialTheme.typography.bodySmall,
                             color = cabsColors.textMuted
                         )
@@ -215,7 +200,7 @@ fun TripRecapScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle(if (filteredPhotos.isEmpty()) "Galeri foto" else "Galeri foto (${filteredPhotos.size})")
                     if (filteredPhotos.isEmpty()) {
-                        val isMultiDeviceMissing = itinerary.photoCount > 0
+                        val isMultiDeviceMissing = totalPhotoCount > 0
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -235,7 +220,7 @@ fun TripRecapScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                     text = if (isMultiDeviceMissing) {
-                                        "${itinerary.photoCount} foto perjalanan ini tersimpan di HP yang dipakai untuk memotretnya."
+                                        "$totalPhotoCount foto perjalanan ini tersimpan di HP yang dipakai untuk memotretnya."
                                     } else {
                                         "Tidak ada foto yang diambil di perjalanan ini."
                                     },
@@ -256,7 +241,7 @@ fun TripRecapScreen(
                 title = "Bagikan rangkuman",
                 text = ItineraryTextFormatter.recap(
                     itinerary,
-                    maxOf(itinerary.photoCount, uiState.recapPhotos.size),
+                    totalPhotoCount,
                     uiState.recapTraveledMeters
                 ),
                 onDismiss = { showShare = false }

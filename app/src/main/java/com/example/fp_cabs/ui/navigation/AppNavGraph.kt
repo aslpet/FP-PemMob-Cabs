@@ -54,6 +54,7 @@ import com.example.fp_cabs.ui.components.SharedKeys
 import com.example.fp_cabs.ui.components.sharedContainer
 import com.example.fp_cabs.ui.preview.PreviewItineraryScreen
 import com.example.fp_cabs.ui.profile.ProfileScreen
+import com.example.fp_cabs.ui.profile.SettingsScreen
 import com.example.fp_cabs.ui.trip.ActiveTripScreen
 import com.example.fp_cabs.ui.trip.CameraCaptureScreen
 import com.example.fp_cabs.viewmodel.ActiveTripViewModel
@@ -74,7 +75,8 @@ private val detailRoutes = setOf(
     Screen.Preview.route,
     Screen.ActiveTrip.route,
     Screen.Camera.route,
-    Screen.Recap.route
+    Screen.Recap.route,
+    Screen.Settings.route
 )
 
 private fun NavBackStackEntry.isDetail(): Boolean = destination.route in detailRoutes
@@ -336,9 +338,14 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                     else com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.LIGHT
                                 )
                             },
+                            onOpenSettings = { navController.navigate(Screen.Settings.route) },
                             onLogoutClick = { authViewModel.logout() },
                             contentPadding = outerPadding
                         )
+                    }
+
+                    composable(Screen.Settings.route) {
+                        SettingsScreen(onNavigateBack = { navController.popBackStack() })
                     }
 
                     composable(

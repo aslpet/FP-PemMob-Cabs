@@ -36,8 +36,7 @@ fun DayCompletedDialog(
 
     val dayStops = itinerary?.stops.orEmpty().filter { it.dayNumber == completedDayNumber }
     val visited = dayStops.count { it.status == StopStatus.DONE }
-    val plannedMeters = dayStops.sumOf { it.travelDistanceFromPrevM }.toDouble()
-    val distanceMeters = if (traveledMeters > 0) traveledMeters else plannedMeters
+    val distanceMeters = traveledMeters.coerceAtLeast(0.0)
     val nextDay = completedDayNumber + 1
 
     CabsDialog(onDismissRequest = {}, dismissible = false) {
@@ -62,8 +61,8 @@ fun DayCompletedDialog(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogStatTile("$visited/${dayStops.size}", "Dikunjungi", Modifier.weight(1f))
                 DialogStatTile(
-                    if (distanceMeters > 0) Formatters.distance(distanceMeters) else "–",
-                    if (traveledMeters > 0) "Ditempuh" else "Jarak",
+                    Formatters.distance(distanceMeters),
+                    "Ditempuh",
                     Modifier.weight(1f)
                 )
                 DialogStatTile((itinerary?.photoCount ?: 0).toString(), "Foto", Modifier.weight(1f))

@@ -224,11 +224,13 @@ public final class PreviewViewModel extends ViewModel {
         publishState(false, false, false, true, null);
         Double biasLat = null;
         Double biasLng = null;
-        if (workingItinerary != null && !workingItinerary.getStops().isEmpty()) {
-            ItineraryStop first = workingItinerary.getStops().get(0);
-            if (first.getLat() != 0.0 || first.getLng() != 0.0) {
-                biasLat = first.getLat();
-                biasLng = first.getLng();
+        if (workingItinerary != null) {
+            for (ItineraryStop s : workingItinerary.getStops()) {
+                if (s.isGeocodeVerified() && (s.getLat() != 0.0 || s.getLng() != 0.0)) {
+                    biasLat = s.getLat();
+                    biasLng = s.getLng();
+                    break;
+                }
             }
         }
         Double finalBiasLat = biasLat;
@@ -360,7 +362,24 @@ public final class PreviewViewModel extends ViewModel {
         scheduler.recalculateRouteForDay(workingItinerary, dayNumber, new ResultCallback<>() {
             @Override
             public void onSuccess(@NonNull Itinerary updated) {
-                workingItinerary = updated;
+                if (workingItinerary == null) {
+                    workingItinerary = updated;
+                } else {
+                    workingItinerary.setDayRoutes(updated.getDayRoutes());
+                    workingItinerary.setTotalDistanceMeters(updated.getTotalDistanceMeters());
+                    workingItinerary.setTotalDurationSeconds(updated.getTotalDurationSeconds());
+                    for (ItineraryStop updStop : updated.getStops()) {
+                        if (updStop.getDayNumber() != dayNumber) continue;
+                        ItineraryStop localStop = findStop(updStop.getId());
+                        if (localStop != null) {
+                            localStop.setOrder(updStop.getOrder());
+                            localStop.setTravelDistanceFromPrevM(updStop.getTravelDistanceFromPrevM());
+                            localStop.setTravelDurationFromPrevMin(updStop.getTravelDurationFromPrevMin());
+                            localStop.setStartTime(updStop.getStartTime());
+                            localStop.setEndTime(updStop.getEndTime());
+                        }
+                    }
+                }
                 publishState(false, false, false, false, null);
                 autoSave();
             }

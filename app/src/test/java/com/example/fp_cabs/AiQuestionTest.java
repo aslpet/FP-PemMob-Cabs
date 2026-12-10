@@ -97,4 +97,43 @@ public class AiQuestionTest {
         assertEquals("Terserah kamu saja untuk detail-detail itu.",
                 AiQuestion.formatAnswers(qs, Collections.singletonList(Collections.emptyList())));
     }
+
+    @Test
+    public void allowsOptionalEmptyThinking() {
+        String raw = "{\"thinking\":\"\",\"replyText\":\"Mau ke kota mana dan tanggal berapa?\",\"quickReplies\":[\"Besok\"],\"questions\":[],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
+        AiChatResponse r = GeminiApiClient.parseChatResponse(raw);
+        assertEquals("Mau ke kota mana dan tanggal berapa?", r.getReplyText());
+        assertEquals("", r.getThinking());
+        assertFalse(r.isReadyToFinalize());
+    }
+
+    @Test
+    public void parsesThinkingAndExtractsJsonWrappedInProse() {
+        String raw = "Wah, seru!\n\n" +
+                "{\"thinking\":\"- Cek budget Rp500rb\\n- Pilih Ciputra World Surabaya\",\"replyText\":\"Kita bisa ke **Ciputra World Surabaya**.\",\"quickReplies\":[\"Lanjut\"],\"questions\":[],\"suggestGpsStartPoint\":false,\"readyToFinalize\":true}";
+        AiChatResponse r = GeminiApiClient.parseChatResponse(raw);
+        assertEquals("Kita bisa ke **Ciputra World Surabaya**.", r.getReplyText());
+        assertEquals("- Cek budget Rp500rb\n- Pilih Ciputra World Surabaya", r.getThinking());
+        assertTrue(r.isReadyToFinalize());
+    }
+
+    @Test
+    public void recoversPartialReplyFromTruncatedJsonWithoutLeakingBraces() {
+        String truncated = "{\"thinking\":\"- Cek jam\",\"replyText\":\"Rencana santai:\\n- **Taman Suropati**";
+        AiChatResponse r = GeminiApiClient.parseChatResponse(truncated);
+        assertEquals("Rencana santai:\n- **Taman Suropati**", r.getReplyText());
+        assertEquals("- Cek jam", r.getThinking());
+
+        AiChatResponse broken = GeminiApiClient.parseChatResponse("{\"quickReplies\":[\"Ya\"]");
+        assertFalse(broken.getReplyText().trim().startsWith("{"));
+    }
+
+    @Test
+    public void normalizesEscapedNewlinesAndTodayContextIncludesTime() {
+        String raw = "{\"thinking\":\"- Poin 1\\\\n- Poin 2\",\"replyText\":\"Halo\\\\n- Poin A\",\"quickReplies\":[],\"questions\":[],\"suggestGpsStartPoint\":false,\"readyToFinalize\":false}";
+        AiChatResponse r = GeminiApiClient.parseChatResponse(raw);
+        assertEquals("Halo\n- Poin A", r.getReplyText());
+        assertEquals("- Poin 1\n- Poin 2", r.getThinking());
+        assertTrue(GeminiApiClient.todayContext().matches("(?s).*\\d{4}-\\d{2}-\\d{2} pukul \\d{2}:\\d{2}.*"));
+    }
 }

@@ -90,6 +90,17 @@ public final class PhotoRepository {
         return photoStorage.fileExists(filePath);
     }
 
+    /** Menghitung jumlah foto lokal yang filenya masih ada di perangkat. Dipanggil dari thread IO. */
+    public int getPhotoCountSync(@NonNull String uid, @NonNull String itineraryId) {
+        int count = 0;
+        for (TripPhotoEntity photo : photoDao.getPhotosByItinerarySync(uid, itineraryId)) {
+            if (photoStorage.fileExists(photo.filePath)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public void saveCapturedPhoto(
             @NonNull String uid,
             @NonNull String itineraryId,

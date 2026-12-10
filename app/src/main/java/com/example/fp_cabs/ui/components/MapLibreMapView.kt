@@ -41,6 +41,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.fp_cabs.CabsApp
 import com.example.fp_cabs.domain.GeoGeometryUtils
+import com.example.fp_cabs.domain.StopClusterer
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.model.StopStatus
 import com.example.fp_cabs.ui.theme.LocalIsDarkTheme
@@ -151,6 +152,8 @@ private class CameraTracker {
     var followLng = Double.NaN
     var followBearing = Double.NaN
     var followPaddingKey = ""
+    var latestStops: List<ItineraryStop> = emptyList()
+    var lastClusterKey = ""
 }
 
 /**
@@ -194,6 +197,7 @@ fun MapLibreMapView(
         )
     }
     val boundsMarginPx = with(density) { BOUNDS_MARGIN.roundToPx() }
+    val clusterThresholdPx = with(density) { 42.dp.toPx() }
     val app = context.applicationContext as CabsApp
     val configState by app.apiConfigManager.configLiveData.observeAsState()
     val tomTomMapKey = configState?.tomTomMapApiKey.orEmpty()
@@ -283,10 +287,17 @@ fun MapLibreMapView(
                 mapView.getMapAsync { map ->
                     map.uiSettings.isAttributionEnabled = false
                     map.uiSettings.isLogoEnabled = false
+                    map.uiSettings.isCompassEnabled = false
                     map.addOnCameraMoveStartedListener { reason ->
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                             camera.userMoved = true
                             currentOnUserGesture()
+                        }
+                    }
+                    map.addOnCameraIdleListener {
+                        val s = loadedStyle ?: return@addOnCameraIdleListener
+                        if (camera.latestStops.isNotEmpty()) {
+                            updateStopsOnStyle(map, s, camera.latestStops, clusterThresholdPx, camera)
                         }
                     }
                     controller?.map = map
@@ -315,7 +326,7 @@ fun MapLibreMapView(
                 if (!animateRouteDraw) {
                     setRoutesOnStyle(style, parseRoutes(routes), 1f)
                 }
-                updateStopsOnStyle(style, stops)
+                camera.latestStops = stops
                 updateUserAndConeOnStyle(style, userLat, userLng, azimuthDeg)
 
                 // ---- Kamera ----
@@ -371,6 +382,7 @@ fun MapLibreMapView(
                         fitStopsAndRoutes(map, validStops, parseRoutes(routes), paddingPx, boundsMarginPx)
                     }
                 }
+                updateStopsOnStyle(map, style, stops, clusterThresholdPx, camera)
             },
             modifier = Modifier.fillMaxSize()
         )
@@ -521,17 +533,49 @@ private fun setRoutesOnStyle(style: Style, routes: List<ParsedRoute>, fraction: 
     source.setGeoJson(FeatureCollection.fromFeatures(features))
 }
 
-private fun updateStopsOnStyle(style: Style, stops: List<ItineraryStop>) {
+private fun updateStopsOnStyle(
+    map: MapLibreMap,
+    style: Style,
+    stops: List<ItineraryStop>,
+    clusterThresholdPx: Float,
+    camera: CameraTracker
+) {
     val source = style.getSourceAs<GeoJsonSource>(SRC_STOPS) ?: return
-    val features = mutableListOf<Feature>()
-    stops.forEachIndexed { idx, stop ->
-        if (stop.lat == 0.0 && stop.lng == 0.0) return@forEachIndexed
+    val items = stops.mapIndexedNotNull { idx, stop ->
+        if (stop.lat == 0.0 && stop.lng == 0.0) return@mapIndexedNotNull null
         val number = if (stop.order > 0) stop.order else idx + 1
-        val iconId = "stop_pin_${stop.status}_$number"
-        if (style.getImage(iconId) == null) {
-            style.addImage(iconId, createNumberedPinBitmap(number, stop.status))
+        val screen = runCatching {
+            map.projection.toScreenLocation(LatLng(stop.lat, stop.lng))
+        }.getOrNull()
+        if (screen != null) {
+            StopClusterer.Item(number, stop.status, stop.lat, stop.lng, screen.x, screen.y)
+        } else {
+            StopClusterer.Item(number, stop.status, stop.lat, stop.lng)
         }
-        val feat = Feature.fromGeometry(Point.fromLngLat(stop.lng, stop.lat))
+    }
+
+    val clusters = StopClusterer.cluster(items, clusterThresholdPx, 50.0)
+    val nextKey = clusters.joinToString("|") { "${it.key}@${"%.5f".format(it.lat)},${"%.5f".format(it.lng)}" }
+    if (nextKey == camera.lastClusterKey) return
+    camera.lastClusterKey = nextKey
+
+    val features = mutableListOf<Feature>()
+    clusters.forEach { cluster ->
+        val iconId = if (cluster.items.size == 1) {
+            val single = cluster.items[0]
+            "stop_pin_${single.status}_${single.stopOrder}".also { id ->
+                if (style.getImage(id) == null) {
+                    style.addImage(id, createNumberedPinBitmap(single.stopOrder, single.status))
+                }
+            }
+        } else {
+            "cluster_pin_${cluster.key}".also { id ->
+                if (style.getImage(id) == null) {
+                    style.addImage(id, createClusterPinBitmap(cluster.items))
+                }
+            }
+        }
+        val feat = Feature.fromGeometry(Point.fromLngLat(cluster.lng, cluster.lat))
         feat.addStringProperty("iconId", iconId)
         features.add(feat)
     }
@@ -589,6 +633,95 @@ private fun createNumberedPinBitmap(number: Int, status: String): Bitmap {
     }
     val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(number.toString(), cx, textY, textPaint)
+    return bmp
+}
+
+private fun stopStatusColor(status: String): Int = when (status) {
+    StopStatus.ACTIVE -> android.graphics.Color.parseColor("#0D9488")
+    StopStatus.DONE -> android.graphics.Color.parseColor("#10B981")
+    StopStatus.SKIPPED -> android.graphics.Color.parseColor("#F59E0B")
+    else -> android.graphics.Color.parseColor("#52525B")
+}
+
+private fun createClusterPinBitmap(items: List<StopClusterer.Item>): Bitmap {
+    val count = items.size
+    val size = when {
+        count == 2 -> 124
+        count == 3 -> 136
+        else -> 144
+    }
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val cx = size / 2f
+    val cy = size / 2f
+    val outerRadius = size / 2f - 8f
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, outerRadius + 5f, borderPaint)
+
+    val containerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#F4F4F5")
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(cx, cy, outerRadius, containerPaint)
+
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.parseColor("#0D9488")
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f
+    }
+    canvas.drawCircle(cx, cy, outerRadius - 1.5f, ringPaint)
+
+    val slots: List<Pair<Float, Float>> = when (count) {
+        2 -> listOf(
+            Pair(cx - 22f, cy),
+            Pair(cx + 22f, cy)
+        )
+        3 -> listOf(
+            Pair(cx, cy - 20f),
+            Pair(cx - 21f, cy + 17f),
+            Pair(cx + 21f, cy + 17f)
+        )
+        else -> listOf(
+            Pair(cx - 20f, cy - 20f),
+            Pair(cx + 20f, cy - 20f),
+            Pair(cx - 20f, cy + 20f),
+            Pair(cx + 20f, cy + 20f)
+        )
+    }
+
+    val badgeRadius = when (count) {
+        2 -> 20f
+        3 -> 19f
+        else -> 18f
+    }
+    val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = if (count <= 3) 22f else 20f
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+
+    val visibleCount = if (count > 4) 3 else count
+    for (i in 0 until visibleCount) {
+        val (bx, by) = slots[i]
+        val entry = items[i]
+        badgePaint.color = stopStatusColor(entry.status)
+        canvas.drawCircle(bx, by, badgeRadius, badgePaint)
+        val ty = by - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(entry.stopOrder.toString(), bx, ty, textPaint)
+    }
+    if (count > 4) {
+        val (bx, by) = slots[3]
+        badgePaint.color = android.graphics.Color.parseColor("#3F3F46")
+        canvas.drawCircle(bx, by, badgeRadius, badgePaint)
+        val ty = by - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText("+${count - 3}", bx, ty, textPaint)
+    }
     return bmp
 }
 

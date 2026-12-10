@@ -140,4 +140,16 @@ public class TurnGuidanceTest {
         double d = acc.accept(LAT + 0.1 + 0.0002, LNG, 5f, 13_000);
         assertEquals(0.0002 * DEG_LAT_M, d, 2.0);
     }
+
+    @Test
+    public void accumulatorIgnoresIndoorStationaryDrift() {
+        TravelDistanceAccumulator acc = new TravelDistanceAccumulator();
+        double total = acc.accept(LAT, LNG, 25f, 0);
+        // Akurasi 25 m dengan goyangan ±15 m (< 0.85 * 25 = 21.25 m) harus diabaikan.
+        for (int i = 1; i <= 10; i++) {
+            double wobble = (i % 2 == 0 ? 1 : -1) * (15.0 / DEG_LAT_M);
+            total += acc.accept(LAT + wobble, LNG, 25f, i * 5_000L);
+        }
+        assertEquals(0.0, total, 0.001);
+    }
 }

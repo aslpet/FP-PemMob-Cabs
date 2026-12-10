@@ -33,7 +33,7 @@ public final class TravelDistanceAccumulator {
             return 0;
         }
         double d = GeoGeometryUtils.haversineDistanceMeters(anchorLat, anchorLng, lat, lng);
-        if (d < Math.max(MIN_STEP_M, Math.max(0f, accuracyM) * 0.5)) return 0;
+        if (d < Math.max(MIN_STEP_M, Math.max(0f, accuracyM) * 0.85)) return 0;
 
         double seconds = (timeMs - anchorTimeMs) / 1000.0;
         if (seconds > 0 && d / seconds > MAX_SPEED_MPS) {

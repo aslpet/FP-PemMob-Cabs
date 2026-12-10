@@ -1,16 +1,13 @@
 package com.example.fp_cabs.ui.onboarding
 
+import android.os.Build
 import android.provider.Settings
 import android.view.animation.OvershootInterpolator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -63,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -70,11 +68,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import coil.request.ImageRequest
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -110,16 +114,17 @@ private data class OnboardingPage(
  */
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
-    val pages = listOf(
-        OnboardingPage("Halo, ini Cabs") { WelcomeIllustration() },
-        OnboardingPage("Ceritakan, Cabs yang menyusun") { ChatIllustration() },
-        OnboardingPage("Dipandu sampai tujuan") { GuideIllustration() },
-        OnboardingPage("Simpan kenangannya") { MemoriesIllustration() }
-    )
     val context = LocalContext.current
     val reduceMotion = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
+    val welcomeTitleAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val pages = listOf(
+        OnboardingPage("Halo, ini Cabs") { WelcomeIllustration(titleAlpha = welcomeTitleAlpha) },
+        OnboardingPage("Ceritakan, Cabs yang menyusun") { ChatIllustration() },
+        OnboardingPage("Dipandu sampai tujuan") { GuideIllustration() },
+        OnboardingPage("Simpan kenangannya") { MemoriesIllustration() }
+    )
     val pagerState = rememberPagerState(pageCount = { pages.size })
     val haptics = LocalHapticFeedback.current
     val lastIndex = pages.lastIndex
@@ -226,6 +231,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             currentPage = pagerState.currentPage,
             position = position,
             animate = !reduceMotion,
+            firstPageAlpha = { welcomeTitleAlpha.value.coerceIn(0f, 1f) },
             modifier = Modifier.padding(horizontal = 24.dp)
         )
 
@@ -325,6 +331,7 @@ private fun PagerTitles(
     currentPage: Int,
     position: () -> Float,
     animate: Boolean,
+    firstPageAlpha: () -> Float = { 1f },
     modifier: Modifier = Modifier
 ) {
     val shift = with(LocalDensity.current) { 56.dp.toPx() }
@@ -340,7 +347,8 @@ private fun PagerTitles(
                     .fillMaxWidth()
                     .graphicsLayer {
                         val d = position() - i
-                        alpha = (1f - abs(d) * 1.8f).coerceIn(0f, 1f)
+                        val pageAlpha = (1f - abs(d) * 1.8f).coerceIn(0f, 1f)
+                        alpha = if (i == 0) pageAlpha * firstPageAlpha() else pageAlpha
                         if (animate) translationX = -d * shift
                     }
                     // Hanya judul halaman aktif yang dibacakan pembaca layar.
@@ -389,51 +397,75 @@ private fun PagerDots(count: Int, position: () -> Float, modifier: Modifier = Mo
 
 private val IllustrationWidth = 310.dp
 
-/** Halaman pembuka: logo Cabs memantul masuk, lalu lingkaran di belakangnya "bernapas". */
+/** Halaman pembuka: GIF logo Cabs berjalan dari kiri ke tengah, lalu judul muncul saat tiba di tengah. */
 @Composable
-private fun WelcomeIllustration() {
-    val logo = entrance(100L, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow))
-    val ring = entrance(0L, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow))
-    val transition = rememberInfiniteTransition(label = "welcome")
-    val pulse by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Reverse),
-        label = "pulse"
-    )
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
-        Box(
-            modifier = Modifier
-                .size(240.dp)
-                .graphicsLayer {
-                    val s = pulse * ring.value
-                    scaleX = s
-                    scaleY = s
-                    alpha = ring.alphaValue()
+private fun WelcomeIllustration(titleAlpha: Animatable<Float, AnimationVector1D>) {
+    val context = LocalContext.current
+    val motion = LocalPageMotion.current
+    val walkIn = remember { Animatable(if (motion.reduceMotion) 1f else 0f) }
+
+    LaunchedEffect(motion.active, motion.keep, motion.reduceMotion) {
+        when {
+            motion.reduceMotion -> {
+                walkIn.snapTo(1f)
+                titleAlpha.snapTo(1f)
+            }
+            motion.active -> {
+                if (walkIn.value < 1f) {
+                    walkIn.animateTo(1f, tween(durationMillis = 1200, easing = FastOutSlowInEasing))
                 }
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), CircleShape)
-        )
-        Box(
-            modifier = Modifier
-                .size(170.dp)
-                .graphicsLayer {
-                    scaleX = ring.value
-                    scaleY = ring.value
+                if (titleAlpha.value < 1f) {
+                    titleAlpha.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))
                 }
-                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+            }
+            !motion.keep -> {
+                walkIn.snapTo(0f)
+                titleAlpha.snapTo(0f)
+            }
+        }
+    }
+
+    val gifImageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
+            .build()
+    }
+
+    val tint = MaterialTheme.colorScheme.onBackground
+    val logoColorFilter = remember(tint) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0f, 0f, 0f, 0f, tint.red * 255f,
+                    0f, 0f, 0f, 0f, tint.green * 255f,
+                    0f, 0f, 0f, 0f, tint.blue * 255f,
+                    -0.354f, -0.695f, -0.131f, 0f, 286f
+                )
+            )
         )
-        Image(
-            painter = painterResource(R.drawable.ic_cabs_logo),
+    }
+
+    val slideDistancePx = with(LocalDensity.current) { 280.dp.toPx() }
+
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(220.dp)) {
+        AsyncImage(
+            model = ImageRequest.Builder(context)
+                .data("file:///android_asset/cabs_logo.gif")
+                .build(),
+            imageLoader = gifImageLoader,
             contentDescription = "Logo Cabs",
-            // Logo aslinya hitam; ikut warna teks supaya tetap terbaca di tema gelap.
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+            contentScale = ContentScale.Fit,
+            colorFilter = logoColorFilter,
             modifier = Modifier
-                .size(104.dp)
+                .size(190.dp)
                 .graphicsLayer {
-                    val s = 0.4f + 0.6f * logo.value
-                    scaleX = s
-                    scaleY = s
-                    alpha = logo.alphaValue()
+                    translationX = -(1f - walkIn.value) * slideDistancePx
                 }
         )
     }

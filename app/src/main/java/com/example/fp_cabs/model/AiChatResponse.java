@@ -15,6 +15,7 @@ public final class AiChatResponse {
     private final boolean suggestGpsStartPoint;
     private final boolean readyToFinalize;
     private final List<AiQuestion> questions;
+    private final String thinking;
 
     public AiChatResponse(
             @NonNull String replyText,
@@ -22,7 +23,7 @@ public final class AiChatResponse {
             boolean suggestGpsStartPoint,
             boolean readyToFinalize
     ) {
-        this(replyText, quickReplies, suggestGpsStartPoint, readyToFinalize, null);
+        this(replyText, quickReplies, suggestGpsStartPoint, readyToFinalize, null, "");
     }
 
     public AiChatResponse(
@@ -31,6 +32,17 @@ public final class AiChatResponse {
             boolean suggestGpsStartPoint,
             boolean readyToFinalize,
             @Nullable List<AiQuestion> questions
+    ) {
+        this(replyText, quickReplies, suggestGpsStartPoint, readyToFinalize, questions, "");
+    }
+
+    public AiChatResponse(
+            @NonNull String replyText,
+            @Nullable List<String> quickReplies,
+            boolean suggestGpsStartPoint,
+            boolean readyToFinalize,
+            @Nullable List<AiQuestion> questions,
+            @Nullable String thinking
     ) {
         this.questions = questions != null
                 ? Collections.unmodifiableList(questions)
@@ -41,6 +53,7 @@ public final class AiChatResponse {
                 : Collections.emptyList();
         this.suggestGpsStartPoint = suggestGpsStartPoint;
         this.readyToFinalize = readyToFinalize;
+        this.thinking = thinking != null ? thinking.trim() : "";
     }
 
     @NonNull
@@ -65,5 +78,11 @@ public final class AiChatResponse {
     @NonNull
     public List<AiQuestion> getQuestions() {
         return questions;
+    }
+
+    /** Alur berpikir singkat AI sebelum menyusun balasan; kosong jika tidak ada. */
+    @NonNull
+    public String getThinking() {
+        return thinking;
     }
 }
