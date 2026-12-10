@@ -7,4 +7,12 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Layar pembuka; sama dengan Light/DarkBackground dan TextPrimary di ui/theme/Color.kt. -->
+    <color name="splash_light_background">#FFFAFAFA</color>
+    <color name="splash_light_logo">#FF18181B</color>
+    <color name="splash_dark_background">#FF09090B</color>
+    <color name="splash_dark_logo">#FFFAFAFA</color>
+    <!-- Mengikuti tema sistem; versi gelap di values-night. -->
+    <color name="splash_background">@color/splash_light_background</color>
+    <color name="splash_logo">@color/splash_light_logo</color>
 </resources>

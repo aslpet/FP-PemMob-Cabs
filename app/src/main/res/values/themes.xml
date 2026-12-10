@@ -1,3 +1,9 @@
 <resources>
-    <style name="Theme.FP_Cabs" parent="Theme.MaterialComponents.DayNight.NoActionBar" />
+    <style name="Theme.FP_Cabs" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+
+    <!-- Hanya terpakai di Android 12+; isinya di values-v31/themes.xml. -->
+    <style name="Theme.FP_Cabs.SplashLight" parent="Theme.FP_Cabs" />
+    <style name="Theme.FP_Cabs.SplashDark" parent="Theme.FP_Cabs" />
 </resources>

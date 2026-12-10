@@ -1,6 +1,5 @@
 package com.example.fp_cabs.ui.onboarding
 
-import android.os.Build
 import android.provider.Settings
 import android.view.animation.OvershootInterpolator
 import androidx.compose.animation.core.Animatable
@@ -12,7 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,8 +57,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -68,17 +64,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.decode.GifDecoder
-import coil.decode.ImageDecoderDecoder
-import coil.request.ImageRequest
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -88,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.R
 import com.example.fp_cabs.domain.PlaceCategory
+import com.example.fp_cabs.ui.components.CabsWalkingLogo
 import com.example.fp_cabs.ui.components.icon
 import com.example.fp_cabs.ui.components.pressScale
 import com.example.fp_cabs.ui.theme.LocalCabsColors
@@ -400,7 +391,6 @@ private val IllustrationWidth = 310.dp
 /** Halaman pembuka: GIF logo Cabs berjalan dari kiri ke tengah, lalu judul muncul saat tiba di tengah. */
 @Composable
 private fun WelcomeIllustration(titleAlpha: Animatable<Float, AnimationVector1D>) {
-    val context = LocalContext.current
     val motion = LocalPageMotion.current
     val walkIn = remember { Animatable(if (motion.reduceMotion) 1f else 0f) }
 
@@ -425,43 +415,11 @@ private fun WelcomeIllustration(titleAlpha: Animatable<Float, AnimationVector1D>
         }
     }
 
-    val gifImageLoader = remember(context) {
-        ImageLoader.Builder(context)
-            .components {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    add(ImageDecoderDecoder.Factory())
-                } else {
-                    add(GifDecoder.Factory())
-                }
-            }
-            .build()
-    }
-
-    val tint = MaterialTheme.colorScheme.onBackground
-    val logoColorFilter = remember(tint) {
-        ColorFilter.colorMatrix(
-            ColorMatrix(
-                floatArrayOf(
-                    0f, 0f, 0f, 0f, tint.red * 255f,
-                    0f, 0f, 0f, 0f, tint.green * 255f,
-                    0f, 0f, 0f, 0f, tint.blue * 255f,
-                    -0.354f, -0.695f, -0.131f, 0f, 286f
-                )
-            )
-        )
-    }
-
     val slideDistancePx = with(LocalDensity.current) { 280.dp.toPx() }
 
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(220.dp)) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data("file:///android_asset/cabs_logo.gif")
-                .build(),
-            imageLoader = gifImageLoader,
-            contentDescription = "Logo Cabs",
-            contentScale = ContentScale.Fit,
-            colorFilter = logoColorFilter,
+        CabsWalkingLogo(
+            playing = !motion.reduceMotion,
             modifier = Modifier
                 .size(190.dp)
                 .graphicsLayer {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warna logo di splash sistem (ic_splash_logo.xml). -->
+    <attr name="splashLogoColor" format="color" />
+</resources>

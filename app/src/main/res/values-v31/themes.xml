@@ -1,0 +1,20 @@
+<resources>
+    <!-- Splash sistem Android 12+: logo diam, lalu dilanjutkan LaunchOverlay yang membuatnya berjalan. -->
+    <style name="Theme.FP_Cabs" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="splashLogoColor">@color/splash_logo</item>
+    </style>
+
+    <!-- Dipasang MainActivity kalau tema dipilih manual di Profil, jadi bisa berbeda dari tema HP. -->
+    <style name="Theme.FP_Cabs.SplashLight" parent="Theme.FP_Cabs">
+        <item name="android:windowSplashScreenBackground">@color/splash_light_background</item>
+        <item name="splashLogoColor">@color/splash_light_logo</item>
+    </style>
+
+    <style name="Theme.FP_Cabs.SplashDark" parent="Theme.FP_Cabs">
+        <item name="android:windowSplashScreenBackground">@color/splash_dark_background</item>
+        <item name="splashLogoColor">@color/splash_dark_logo</item>
+    </style>
+</resources>
