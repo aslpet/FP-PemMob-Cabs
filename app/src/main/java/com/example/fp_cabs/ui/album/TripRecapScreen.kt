@@ -374,7 +374,13 @@ private fun RecapHero(itinerary: Itinerary, coverPath: String?, sharedKey: Strin
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .height(120.dp)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.45f to Color.Black.copy(alpha = if (coverPath == null) 0.55f else 0.27f),
+                        1f to Color.Black.copy(alpha = if (coverPath == null) 0.8f else 0.6f)
+                    )
+                )
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom)
         ) {

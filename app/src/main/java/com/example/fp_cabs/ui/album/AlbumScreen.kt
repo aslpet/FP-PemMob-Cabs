@@ -994,7 +994,12 @@ private fun OngoingTripCard(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f)))
+                    // Naik cepat di balik judul, supaya label peta tidak mengganggu teksnya.
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.35f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f),
+                        1f to MaterialTheme.colorScheme.scrim.copy(alpha = 0.82f)
+                    )
                 )
                 .padding(start = 16.dp, end = 12.dp, top = 40.dp, bottom = 14.dp)
         ) {
