@@ -46,6 +46,7 @@ import com.example.fp_cabs.model.GeocodedPlace
 import com.example.fp_cabs.model.ItineraryStop
 import com.example.fp_cabs.ui.components.CabsBottomSheet
 import com.example.fp_cabs.ui.components.CabsTextField
+import com.example.fp_cabs.ui.components.dismissKeyboardOnTapOutside
 import com.example.fp_cabs.ui.theme.LocalCabsColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +72,7 @@ fun EditStopBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .dismissKeyboardOnTapOutside()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 32.dp),
@@ -210,6 +212,7 @@ fun AddPlaceBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .dismissKeyboardOnTapOutside()
                 .imePadding()
                 .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)

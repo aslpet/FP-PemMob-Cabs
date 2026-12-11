@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.semantics.Role
@@ -90,6 +92,7 @@ private fun FloatingNavButton(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val containerColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         label = "navItemContainer"
@@ -107,7 +110,14 @@ private fun FloatingNavButton(
         modifier = Modifier
             .clip(CircleShape)
             .background(containerColor)
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
+            .selectable(
+                selected = selected,
+                onClick = {
+                    if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+                role = Role.Tab
+            )
             .animateContentSize()
             .heightIn(min = 48.dp)
             .padding(horizontal = if (selected) 20.dp else 16.dp),

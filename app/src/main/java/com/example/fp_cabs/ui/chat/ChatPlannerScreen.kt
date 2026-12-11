@@ -41,14 +41,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -97,8 +100,10 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -136,6 +141,7 @@ private const val WELCOME_MESSAGE_ID = "msg_welcome"
  * netral, dan kotak tulis berbentuk kartu (teks di atas, mikrofon & kirim di bawah).
  * Seluruh layar memakai satu palet (teal).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatPlannerScreen(
     uiState: ChatUiState,
@@ -145,12 +151,16 @@ fun ChatPlannerScreen(
     onResetChat: () -> Unit,
     onClearError: () -> Unit,
     onRetry: () -> Unit,
-    outerPadding: PaddingValues
+    outerPadding: PaddingValues,
+    showFinalizeOverlay: Boolean = true
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val haptics = LocalHapticFeedback.current
+    val isImeVisible = WindowInsets.isImeVisible
     var inputText by remember { mutableStateOf("") }
+    var autoFollowBottom by remember { mutableStateOf(true) }
 
     // Menutup keyboard & melepas fokus kolom teks. Dipanggil di setiap aksi yang bukan mengetik,
     // supaya keyboard tidak muncul sendiri (mis. saat "Buat itinerary" membuka layar tunggu).
@@ -159,6 +169,7 @@ fun ChatPlannerScreen(
         keyboard?.hide()
     }
     val sendFromOption: (String) -> Unit = { text ->
+        autoFollowBottom = true
         dismissKeyboard()
         onSendMessage(text)
     }
@@ -229,10 +240,23 @@ fun ChatPlannerScreen(
         uiState.messages.withIndex().filter { it.value.id != WELCOME_MESSAGE_ID }
     }
     val itemCount = visibleMessages.size + (if (uiState.isAiThinking) 1 else 0)
+    val showSwipeFinalize = uiState.isReadyToFinalize() && !isWelcomeOnly && !isBusy && !isLocating
 
-    LaunchedEffect(uiState.messages.size, uiState.isAiThinking) {
-        val target = visibleMessages.size - 1 + (if (uiState.isAiThinking) 1 else 0)
-        if (target >= 0) listState.animateScrollToItem(target)
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            if (isImeVisible) dismissKeyboard()
+            if (listState.canScrollForward) {
+                autoFollowBottom = false
+            }
+        } else if (!listState.canScrollForward) {
+            autoFollowBottom = true
+        }
+    }
+
+    LaunchedEffect(uiState.messages.size, uiState.isAiThinking, showSwipeFinalize) {
+        if (autoFollowBottom) {
+            listState.scrollToBottomSmooth()
+        }
     }
 
     var finalizeResetKey by remember { mutableIntStateOf(0) }
@@ -321,7 +345,12 @@ fun ChatPlannerScreen(
                                         questionsEnabled = !isBusy && !isLocating,
                                         onQuickReply = sendFromOption,
                                         onGpsOption = requestGpsStartPoint,
-                                        onExtrasShown = { scope.launch { listState.followBottom(anchorKey = msg.id) } }
+                                        onStreamProgress = {
+                                            if (autoFollowBottom) scope.launch { listState.revealBottom() }
+                                        },
+                                        onExtrasShown = {
+                                            if (autoFollowBottom) scope.launch { listState.followBottom(anchorKey = msg.id) }
+                                        }
                                     )
                                 }
                             }
@@ -347,9 +376,9 @@ fun ChatPlannerScreen(
                 ) {
                     Surface(
                         onClick = {
+                            autoFollowBottom = true
                             scope.launch {
-                                if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
-                                listState.revealBottom()
+                                listState.scrollToBottomSmooth()
                             }
                         },
                         shape = CircleShape,
@@ -378,22 +407,26 @@ fun ChatPlannerScreen(
             }
 
             AnimatedVisibility(
-                visible = uiState.isReadyToFinalize() && !isWelcomeOnly && !isBusy && !isLocating,
+                visible = showSwipeFinalize,
                 enter = expandVertically(tween(220)) + fadeIn(tween(220)),
                 exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
             ) {
                 SwipeToConfirm(
                     text = "Buat Itinerary",
+                    releaseText = "Lepas untuk buat",
                     onConfirm = {
                         dismissKeyboard()
                         onFinalizeItinerary()
                     },
                     enabled = !isBusy && !isLocating,
                     resetKey = finalizeResetKey,
-                    height = 44.dp,
+                    height = 52.dp,
                     trackPadding = 4.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    thumbShape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    thumbShape = RoundedCornerShape(10.dp),
+                    trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    nudgeIcon = true,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
             }
@@ -405,6 +438,8 @@ fun ChatPlannerScreen(
                 onSend = {
                     val toSend = inputText
                     inputText = ""
+                    autoFollowBottom = true
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     dismissKeyboard()
                     onSendMessage(toSend)
                 },
@@ -417,10 +452,12 @@ fun ChatPlannerScreen(
             )
         }
 
-        FinalizeProgressOverlay(
-            visible = uiState.isFinalizing,
-            stageLabel = uiState.finalizingStageLabel
-        )
+        if (showFinalizeOverlay) {
+            FinalizeProgressOverlay(
+                visible = uiState.isFinalizing,
+                stageLabel = uiState.finalizingStageLabel
+            )
+        }
     }
 
     if (showResetDialog) {
@@ -441,27 +478,46 @@ fun ChatPlannerScreen(
     }
 }
 
+/** Gulir halus ke bagian paling bawah daftar chat (termasuk bagian akhir pesan AI yang panjang). */
+private suspend fun LazyListState.scrollToBottomSmooth() {
+    val total = layoutInfo.totalItemsCount
+    if (total <= 0) return
+    animateScrollToItem(total - 1)
+    revealBottom()
+}
+
 /** Gulir secukupnya supaya bagian bawah item terakhir terlihat (tanpa melompat ke atas item). */
 private suspend fun LazyListState.revealBottom() {
     val info = layoutInfo
     val last = info.visibleItemsInfo.lastOrNull() ?: return
-    if (last.index != info.totalItemsCount - 1) return
+    if (last.index != info.totalItemsCount - 1) {
+        if (info.totalItemsCount > 0) animateScrollToItem(info.totalItemsCount - 1)
+        return
+    }
     val overflow = last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)
-    if (overflow > 0) animateScrollBy(overflow.toFloat(), tween(320, easing = FastOutSlowInEasing))
+    if (overflow > 0) animateScrollBy(overflow.toFloat(), tween(220, easing = FastOutSlowInEasing))
 }
 
 /**
- * Selama pilihan/kartu pertanyaan sebuah balasan sedang terbuka, gulir bingkai demi bingkai ke
- * arah akhir daftar supaya isinya ikut naik mulus. Batasnya: awal balasan itu ([anchorKey]) tidak
- * pernah terdorong melewati tepi atas, jadi balasan tetap terbaca dari kalimat pertama.
- * (scrollBy otomatis berhenti di akhir konten, sehingga geser = min(sisa konten, posisi balasan).)
+ * Selama pilihan/kartu pertanyaan sebuah balasan sedang terbuka, gulir mengikuti pertambahan tinggi
+ * daftar agar opsi jawaban di bawah tetap terlihat.
  */
 private suspend fun LazyListState.followBottom(anchorKey: Any, durationMs: Long = 450) {
     val start = withFrameMillis { it }
     while (true) {
         val now = withFrameMillis { it }
-        val anchor = layoutInfo.visibleItemsInfo.firstOrNull { it.key == anchorKey } ?: return
-        if (anchor.offset > 0 && canScrollForward) scrollBy(anchor.offset.toFloat())
+        if (canScrollForward) {
+            val info = layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            if (last != null) {
+                val overflow = last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)
+                if (overflow > 0) {
+                    scrollBy(overflow.toFloat())
+                } else {
+                    scrollBy(48f)
+                }
+            }
+        }
         if (now - start >= durationMs) return
     }
 }
@@ -532,6 +588,7 @@ private fun AiMessage(
     questionsEnabled: Boolean,
     onQuickReply: (String) -> Unit,
     onGpsOption: () -> Unit,
+    onStreamProgress: () -> Unit,
     onExtrasShown: () -> Unit
 ) {
     // Hanya balasan terbaru yang baru saja tiba yang diketik ulang; riwayat langsung tampil.
@@ -559,7 +616,11 @@ private fun AiMessage(
         StreamingText(
             text = message.text,
             animate = animate,
-            onDone = { revealed = true }
+            onRevealProgress = { if (isLatest) onStreamProgress() },
+            onDone = {
+                revealed = true
+                if (isLatest) onStreamProgress()
+            }
         )
         AnimatedVisibility(
             visible = extrasVisible,
@@ -883,7 +944,12 @@ private fun AiMarkdownBlockList(
  * Beberapa kata di ujung dibuat memudar supaya kemunculannya halus.
  */
 @Composable
-private fun StreamingText(text: String, animate: Boolean, onDone: () -> Unit) {
+private fun StreamingText(
+    text: String,
+    animate: Boolean,
+    onRevealProgress: () -> Unit = {},
+    onDone: () -> Unit
+) {
     val color = MaterialTheme.colorScheme.onSurface
     val blocks = remember(text) { parseAiMarkdownBlocks(text) }
     val plain = remember(blocks) { blocks.joinToString("") { it.content.text } }
@@ -896,8 +962,9 @@ private fun StreamingText(text: String, animate: Boolean, onDone: () -> Unit) {
         }
         val totalMs = (plain.length * 7L).coerceIn(500L, 1_800L)
         val stepMs = (totalMs / stops.size.coerceAtLeast(1)).coerceAtLeast(8L)
-        for (stop in stops) {
+        stops.forEachIndexed { idx, stop ->
             shown = stop
+            if (idx % 6 == 0) onRevealProgress()
             delay(stepMs)
         }
         shown = plain.length

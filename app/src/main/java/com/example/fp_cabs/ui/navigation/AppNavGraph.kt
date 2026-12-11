@@ -1,35 +1,44 @@
 package com.example.fp_cabs.ui.navigation
 
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
-import com.example.fp_cabs.R
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
@@ -39,18 +48,21 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.fp_cabs.CabsApp
+import com.example.fp_cabs.R
 import com.example.fp_cabs.ui.album.AlbumScreen
 import com.example.fp_cabs.ui.onboarding.OnboardingScreen
 import com.example.fp_cabs.ui.album.TripRecapScreen
 import com.example.fp_cabs.ui.auth.LoginScreen
 import com.example.fp_cabs.ui.auth.RegisterScreen
 import com.example.fp_cabs.ui.chat.ChatPlannerScreen
+import com.example.fp_cabs.ui.chat.FinalizeProgressOverlay
 import com.example.fp_cabs.ui.components.FloatingNavBar
 import com.example.fp_cabs.ui.components.FloatingNavItem
 import com.example.fp_cabs.ui.components.LocalNavAnimatedVisibilityScope
 import com.example.fp_cabs.ui.components.LocalSharedTransitionScope
 import com.example.fp_cabs.ui.components.SHARED_TRANSITION_MS
 import com.example.fp_cabs.ui.components.SharedKeys
+import com.example.fp_cabs.ui.components.dismissKeyboardOnTapOutside
 import com.example.fp_cabs.ui.components.sharedContainer
 import com.example.fp_cabs.ui.preview.PreviewItineraryScreen
 import com.example.fp_cabs.ui.profile.ProfileScreen
@@ -62,6 +74,7 @@ import com.example.fp_cabs.viewmodel.AlbumViewModel
 import com.example.fp_cabs.viewmodel.AuthViewModel
 import com.example.fp_cabs.viewmodel.ChatPlannerViewModel
 import com.example.fp_cabs.viewmodel.PreviewViewModel
+import kotlinx.coroutines.launch
 
 // ---- Transisi antar layar ----
 // Tab (Planner/Perjalanan/Profil) dan layar auth cukup memudar cepat. Layar detail
@@ -86,11 +99,12 @@ private fun NavBackStackEntry.isDetail(): Boolean = destination.route in detailR
 // cukup memudar dan perpindahan bentuknya diserahkan ke sharedContainer.
 private val sharedTargetRoutes = setOf(Screen.Preview.route, Screen.Recap.route)
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.isSharedPair(): Boolean {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isSharedPair(isAlbumTabActive: Boolean): Boolean {
+    if (!isAlbumTabActive) return false
     val from = initialState.destination.route
     val to = targetState.destination.route
-    return (from == Screen.Album.route && to in sharedTargetRoutes) ||
-        (to == Screen.Album.route && from in sharedTargetRoutes)
+    return (from == Screen.Planner.route && to in sharedTargetRoutes) ||
+        (to == Screen.Planner.route && from in sharedTargetRoutes)
 }
 
 private fun sharedFadeIn(): EnterTransition = fadeIn(tween(SHARED_TRANSITION_MS))
@@ -99,8 +113,8 @@ private fun sharedFadeOut(): ExitTransition = fadeOut(tween(SHARED_TRANSITION_MS
 private fun quickFadeIn(): EnterTransition = fadeIn(tween(FADE_MS))
 private fun quickFadeOut(): ExitTransition = fadeOut(tween(FADE_MS))
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(): EnterTransition =
-    if (isSharedPair()) {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(isAlbumTabActive: Boolean): EnterTransition =
+    if (isSharedPair(isAlbumTabActive)) {
         sharedFadeIn()
     } else if (targetState.isDetail()) {
         slideIntoContainer(
@@ -111,8 +125,8 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.navEnter(): EnterT
         quickFadeIn()
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(): ExitTransition =
-    if (isSharedPair()) {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(isAlbumTabActive: Boolean): ExitTransition =
+    if (isSharedPair(isAlbumTabActive)) {
         sharedFadeOut()
     } else if (targetState.isDetail()) {
         slideOutOfContainer(
@@ -124,8 +138,8 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.navExit(): ExitTra
         quickFadeOut()
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopEnter(): EnterTransition =
-    if (isSharedPair()) {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopEnter(isAlbumTabActive: Boolean): EnterTransition =
+    if (isSharedPair(isAlbumTabActive)) {
         sharedFadeIn()
     } else if (initialState.isDetail()) {
         slideIntoContainer(
@@ -137,8 +151,8 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopEnter(): Ent
         quickFadeIn()
     }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopExit(): ExitTransition =
-    if (isSharedPair()) {
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.navPopExit(isAlbumTabActive: Boolean): ExitTransition =
+    if (isSharedPair(isAlbumTabActive)) {
         sharedFadeOut()
     } else if (initialState.isDetail()) {
         slideOutOfContainer(
@@ -165,11 +179,17 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    val showBottomBar = isLoggedIn && currentRoute in listOf(
-        Screen.Planner.route,
-        Screen.Album.route,
-        Screen.Profile.route
-    )
+    val mainPagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val navScope = rememberCoroutineScope()
+    var isFinalizingItinerary by remember { mutableStateOf(false) }
+    var finalizingStageLabel by remember { mutableStateOf<String?>(null) }
+
+    val showBottomBar = isLoggedIn && currentRoute == Screen.Planner.route
+    val activeBottomRoute = when (mainPagerState.currentPage) {
+        1 -> Screen.Album.route
+        2 -> Screen.Profile.route
+        else -> Screen.Planner.route
+    }
 
     val isImeVisible = WindowInsets.isImeVisible
     val bottomNavItems = remember {
@@ -194,42 +214,59 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            // Disembunyikan saat keyboard terbuka supaya ruang mengetik di chat lebih lega.
-            AnimatedVisibility(
-                visible = showBottomBar && !isImeVisible,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()
-            ) {
-                FloatingNavBar(
-                    items = bottomNavItems,
-                    currentRoute = currentRoute,
-                    onItemClick = { item ->
-                        navController.navigate(item.route) {
-                            popUpTo(Screen.Planner.route) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
-                )
-            }
-        }
-    ) { outerPadding ->
-        // Album ↔ Itinerary/Recap memakai shared element (lihat SharedTransitions.kt).
-        SharedTransitionLayout {
-            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-                NavHost(
-                    navController = navController,
-                    startDestination = when {
-                        isLoggedIn -> Screen.Planner.route
-                        !onboardingSeen -> Screen.Onboarding.route
-                        else -> Screen.Login.route
-                    },
-                    enterTransition = { navEnter() },
-                    exitTransition = { navExit() },
-                    popEnterTransition = { navPopEnter() },
-                    popExitTransition = { navPopExit() }
+    // Tahan tombol Back sistem sementara selama proses pembuatan itinerary berjalan.
+    BackHandler(enabled = isFinalizingItinerary) {}
+
+    val blurRadius by animateDpAsState(
+        targetValue = if (isFinalizingItinerary) 12.dp else 0.dp,
+        animationSpec = tween(260),
+        label = "finalize_blur"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .dismissKeyboardOnTapOutside()
+    ) {
+        Scaffold(
+            modifier = if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier,
+            bottomBar = {
+                // Disembunyikan saat keyboard terbuka supaya ruang mengetik di chat lebih lega.
+                AnimatedVisibility(
+                    visible = showBottomBar && !isImeVisible,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()
                 ) {
+                    FloatingNavBar(
+                        items = bottomNavItems,
+                        currentRoute = activeBottomRoute,
+                        onItemClick = { item ->
+                            val targetPage = when (item.route) {
+                                Screen.Album.route -> 1
+                                Screen.Profile.route -> 2
+                                else -> 0
+                            }
+                            navScope.launch { mainPagerState.animateScrollToPage(targetPage) }
+                        }
+                    )
+                }
+            }
+        ) { outerPadding ->
+            // Album ↔ Itinerary/Recap memakai shared element (lihat SharedTransitions.kt).
+            SharedTransitionLayout {
+                CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = when {
+                            isLoggedIn -> Screen.Planner.route
+                            !onboardingSeen -> Screen.Onboarding.route
+                            else -> Screen.Login.route
+                        },
+                        enterTransition = { navEnter(mainPagerState.currentPage == 1) },
+                        exitTransition = { navExit(mainPagerState.currentPage == 1) },
+                        popEnterTransition = { navPopEnter(mainPagerState.currentPage == 1) },
+                        popExitTransition = { navPopExit(mainPagerState.currentPage == 1) }
+                    ) {
                     composable(Screen.Onboarding.route) {
                         OnboardingScreen(
                             onFinish = {
@@ -280,9 +317,27 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                         val chatState by chatVm.uiState.observeAsState()
                         val navPreviewEvent by chatVm.navigateToPreviewEvent.observeAsState()
 
-                        // "Ubah dengan AI" dari layar Rencana: mulai chat dengan itinerary tersebut.
-                        LaunchedEffect(Unit) {
-                            AiEditHandoff.take()?.let { chatVm.startFromItinerary(it) }
+                        val albumVm: AlbumViewModel = viewModel(factory = factory)
+                        val albumState by albumVm.uiState.observeAsState()
+
+                        LaunchedEffect(chatState?.isFinalizing, chatState?.finalizingStageLabel) {
+                            isFinalizingItinerary = chatState?.isFinalizing == true
+                            finalizingStageLabel = chatState?.finalizingStageLabel
+                        }
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                isFinalizingItinerary = false
+                                finalizingStageLabel = null
+                            }
+                        }
+
+                        // "Ubah dengan AI" dari layar Rencana atau saat kembali ke tab Planner/Album.
+                        LaunchedEffect(currentRoute, mainPagerState.currentPage) {
+                            if (currentRoute == Screen.Planner.route && mainPagerState.currentPage == 0) {
+                                AiEditHandoff.take()?.let { chatVm.startFromItinerary(it) }
+                            } else if (currentRoute == Screen.Planner.route && mainPagerState.currentPage == 1) {
+                                albumVm.refreshObservation()
+                            }
                         }
 
                         LaunchedEffect(navPreviewEvent) {
@@ -290,58 +345,72 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                             navController.navigate(Screen.Preview.createRoute(itineraryId))
                         }
 
-                        chatState?.let { state ->
-                            ChatPlannerScreen(
-                                uiState = state,
-                                onSendMessage = { chatVm.sendMessage(it) },
-                                onUseGpsStartPoint = { chatVm.attachCurrentGpsStartPoint() },
-                                onFinalizeItinerary = { chatVm.finalizeItinerary() },
-                                onResetChat = { chatVm.resetChat() },
-                                onClearError = { chatVm.clearError() },
-                                onRetry = { chatVm.retry() },
-                                outerPadding = outerPadding
-                            )
+                        // Kembali ke tab Planner dulu sebelum keluar aplikasi saat menekan Back di Album/Profil.
+                        BackHandler(enabled = !isFinalizingItinerary && mainPagerState.currentPage != 0) {
+                            navScope.launch { mainPagerState.animateScrollToPage(0) }
                         }
-                    }
 
-                    composable(Screen.Album.route) {
-                        val albumVm: AlbumViewModel = viewModel(factory = factory)
-                        LaunchedEffect(Unit) { albumVm.refreshObservation() }
-                        val albumState by albumVm.uiState.observeAsState()
-                        albumState?.let { state ->
-                            CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                                AlbumScreen(
-                                    uiState = state,
-                                    onOpenPreview = { id -> navController.navigate(Screen.Preview.createRoute(id)) },
-                                    onStartOrResumeTrip = { id -> navController.navigate(Screen.ActiveTrip.createRoute(id)) },
-                                    onOpenRecap = { id -> navController.navigate(Screen.Recap.createRoute(id)) },
-                                    onDeleteItinerary = { id -> albumVm.deleteItinerary(id) },
-                                    onGoToPlanner = {
-                                        navController.navigate(Screen.Planner.route) {
-                                            popUpTo(Screen.Planner.route) { inclusive = false }
-                                            launchSingleTop = true
+                        HorizontalPager(
+                            state = mainPagerState,
+                            userScrollEnabled = !isFinalizingItinerary && !isImeVisible,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize()
+                        ) { page ->
+                            when (page) {
+                                0 -> {
+                                    chatState?.let { state ->
+                                        ChatPlannerScreen(
+                                            uiState = state,
+                                            onSendMessage = { chatVm.sendMessage(it) },
+                                            onUseGpsStartPoint = { chatVm.attachCurrentGpsStartPoint() },
+                                            onFinalizeItinerary = { chatVm.finalizeItinerary() },
+                                            onResetChat = { chatVm.resetChat() },
+                                            onClearError = { chatVm.clearError() },
+                                            onRetry = { chatVm.retry() },
+                                            outerPadding = outerPadding,
+                                            showFinalizeOverlay = false
+                                        )
+                                    }
+                                }
+                                1 -> {
+                                    albumState?.let { state ->
+                                        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this@composable) {
+                                            AlbumScreen(
+                                                uiState = state,
+                                                onOpenPreview = { id -> navController.navigate(Screen.Preview.createRoute(id)) },
+                                                onStartOrResumeTrip = { id -> navController.navigate(Screen.ActiveTrip.createRoute(id)) },
+                                                onOpenRecap = { id -> navController.navigate(Screen.Recap.createRoute(id)) },
+                                                onDeleteItinerary = { id ->
+                                                    albumVm.deleteItinerary(id)
+                                                    Toast.makeText(context, "Rencana dihapus", Toast.LENGTH_SHORT).show()
+                                                },
+                                                onGoToPlanner = {
+                                                    navScope.launch { mainPagerState.animateScrollToPage(0) }
+                                                },
+                                                outerPadding = outerPadding
+                                            )
                                         }
-                                    },
-                                    outerPadding = outerPadding
-                                )
+                                    }
+                                }
+                                else -> {
+                                    val currentAuth = authState
+                                    if (currentAuth != null) {
+                                        ProfileScreen(
+                                            uiState = currentAuth,
+                                            onSetDarkTheme = { dark ->
+                                                authViewModel.setThemeMode(
+                                                    if (dark) com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.DARK
+                                                    else com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.LIGHT
+                                                )
+                                            },
+                                            onOpenSettings = { navController.navigate(Screen.Settings.route) },
+                                            onLogoutClick = { authViewModel.logout() },
+                                            contentPadding = outerPadding
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    composable(Screen.Profile.route) {
-                        val currentAuth = authState ?: return@composable
-                        ProfileScreen(
-                            uiState = currentAuth,
-                            onSetDarkTheme = { dark ->
-                                authViewModel.setThemeMode(
-                                    if (dark) com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.DARK
-                                    else com.example.fp_cabs.data.local.ThemePreferenceManager.ThemeMode.LIGHT
-                                )
-                            },
-                            onOpenSettings = { navController.navigate(Screen.Settings.route) },
-                            onLogoutClick = { authViewModel.logout() },
-                            contentPadding = outerPadding
-                        )
                     }
 
                     composable(Screen.Settings.route) {
@@ -362,7 +431,8 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
 
                         LaunchedEffect(navAlbumEvent) {
                             if (navAlbumEvent?.getContentIfNotHandled() != null) {
-                                navController.navigate(Screen.Album.route) {
+                                navScope.launch { mainPagerState.scrollToPage(1) }
+                                navController.navigate(Screen.Planner.route) {
                                     popUpTo(Screen.Planner.route) { inclusive = false }
                                     launchSingleTop = true
                                 }
@@ -389,7 +459,14 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                 ) {
                                     PreviewItineraryScreen(
                                         uiState = state,
-                                        onNavigateBack = { navController.popBackStack() },
+                                        onNavigateBack = {
+                                    Toast.makeText(
+                                        context,
+                                        "Perjalanan tetap berjalan — lanjutkan dari Album",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    navController.popBackStack()
+                                },
                                         onSelectTimelineDay = { previewVm.selectTimelineDay(it) },
                                         onSelectMapDay = { previewVm.selectMapDay(it) },
                                         onUpdateTitle = { previewVm.updateTitle(it) },
@@ -406,6 +483,7 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                         onEditWithAi = {
                                             state.itinerary?.let { source ->
                                                 AiEditHandoff.put(source)
+                                                navScope.launch { mainPagerState.scrollToPage(0) }
                                                 navController.navigate(Screen.Planner.route) {
                                                     popUpTo(Screen.Planner.route) { inclusive = false }
                                                     launchSingleTop = true
@@ -435,7 +513,14 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                 tripEvent = tripEvent,
                                 onStartSensors = { tripVm.startSensors() },
                                 onStopSensors = { tripVm.stopSensors() },
-                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateBack = {
+                                    Toast.makeText(
+                                        context,
+                                        "Perjalanan tetap berjalan — lanjutkan dari Album",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    navController.popBackStack()
+                                },
                                 onOpenCamera = { id, day, stopId, stopName, lat, lng ->
                                     cameraLat = lat ?: 0.0
                                     cameraLng = lng ?: 0.0
@@ -453,7 +538,8 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                 onContinueNextDay = { tripVm.continueToNextDay() },
                                 onFinishTripEarly = { tripVm.finishTripEarly() },
                                 onNavigateAlbumSaved = {
-                                    navController.navigate(Screen.Album.route) {
+                                    navScope.launch { mainPagerState.scrollToPage(1) }
+                                    navController.navigate(Screen.Planner.route) {
                                         popUpTo(Screen.Planner.route) { inclusive = false }
                                         launchSingleTop = true
                                     }
@@ -461,10 +547,8 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                                 onNavigateRecap = { id ->
                                     // Album dulu (menggantikan Active Trip yang sudah selesai), baru Recap,
                                     // supaya Back dari Recap kembali ke Album, bukan ke Active Trip.
-                                    navController.navigate(Screen.Album.route) {
-                                        popUpTo(Screen.Planner.route) { inclusive = false }
-                                        launchSingleTop = true
-                                    }
+                                    navScope.launch { mainPagerState.scrollToPage(1) }
+                                    navController.popBackStack(Screen.Planner.route, inclusive = false)
                                     navController.navigate(Screen.Recap.createRoute(id))
                                 }
                             )
@@ -523,5 +607,12 @@ fun AppNavGraph(authViewModel: AuthViewModel) {
                 }
             }
         }
+        }
+
+        // Di luar Scaffold supaya scrim gelap dan efek klik-blokir menutupi FloatingNavBar juga.
+        FinalizeProgressOverlay(
+            visible = isFinalizingItinerary,
+            stageLabel = finalizingStageLabel
+        )
     }
 }

@@ -45,8 +45,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.fp_cabs.R
@@ -83,6 +85,7 @@ fun PreviewItineraryScreen(
     onEditWithAi: (() -> Unit)? = null
 ) {
     val itinerary = uiState.itinerary
+    val context = LocalContext.current
     val pagerState = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
 
@@ -297,6 +300,7 @@ fun PreviewItineraryScreen(
             onDismiss = { editingStop = null },
             onSave = { start, dur, cost, notes ->
                 onUpdateStop(target.id, start, dur, cost, notes)
+                Toast.makeText(context, "Perubahan disimpan", Toast.LENGTH_SHORT).show()
             },
             onMoveUp = { onMoveStop(target.id, -1) },
             onMoveDown = { onMoveStop(target.id, +1) },
@@ -377,6 +381,7 @@ fun PreviewItineraryScreen(
                 TextButton(
                     onClick = {
                         onUpdateTitle(titleDraft)
+                        Toast.makeText(context, "Perubahan disimpan", Toast.LENGTH_SHORT).show()
                         showTitleDialog = false
                     }
                 ) { Text("Simpan") }

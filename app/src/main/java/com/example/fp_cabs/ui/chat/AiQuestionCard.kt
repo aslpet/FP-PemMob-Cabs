@@ -50,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -78,6 +80,7 @@ fun AiQuestionCard(
     modifier: Modifier = Modifier
 ) {
     val cabs = LocalCabsColors.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     // Jawaban per pertanyaan. "Lainnya" disimpan sebagai pilihan + teks terpisah.
     val selected = remember(messageId) { mutableStateListOf(*Array(questions.size) { emptySet<String>() }) }
@@ -125,7 +128,10 @@ fun AiQuestionCard(
                         Row(
                             modifier = Modifier
                                 .background(bg, CircleShape)
-                                .clickable(enabled = enabled, role = Role.Tab) { goTo(i) }
+                                .clickable(enabled = enabled, role = Role.Tab) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    goTo(i)
+                                }
                                 .semantics { this.selected = current }
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -162,6 +168,7 @@ fun AiQuestionCard(
                             multiSelect = q.isMultiSelect,
                             enabled = enabled,
                             onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val now = selected[i]
                                 selected[i] = when {
                                     q.isMultiSelect -> if (isSelected) now - option else now + option

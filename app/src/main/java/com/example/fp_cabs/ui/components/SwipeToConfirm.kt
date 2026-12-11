@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -63,6 +65,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -104,7 +107,11 @@ fun SwipeToConfirm(
     height: Dp = TrackHeight,
     trackPadding: Dp = TrackPadding,
     shape: Shape = CircleShape,
-    thumbShape: Shape = CircleShape
+    thumbShape: Shape = CircleShape,
+    releaseText: String? = null,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    borderColor: Color? = null,
+    nudgeIcon: Boolean = false
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -133,11 +140,21 @@ fun SwipeToConfirm(
             .fillMaxWidth()
             .height(height)
             .alpha(if (enabled) 1f else 0.5f)
-            .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+            .background(trackColor, shape)
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
     ) {
         val thumbSize = height - trackPadding * 2
         val maxOffsetPx = with(density) { (maxWidth - thumbSize - trackPadding * 2).toPx() }.coerceAtLeast(1f)
         val progress = (offset.value / maxOffsetPx).coerceIn(0f, 1f)
+        val readyToRelease = !confirmed && dragging && progress >= CONFIRM_THRESHOLD
+
+        var wasReadyToRelease by remember { mutableStateOf(false) }
+        LaunchedEffect(readyToRelease) {
+            if (readyToRelease && !wasReadyToRelease) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            wasReadyToRelease = readyToRelease
+        }
 
         fun confirm() {
             if (confirmed || !enabled) return
@@ -160,16 +177,42 @@ fun SwipeToConfirm(
         )
 
         // Label di tengah memudar saat jempol mendekat; ada kilau berjalan sebagai petunjuk geser.
-        ShimmerLabel(
-            text = text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            highlight = accent,
-            animate = enabled && !confirmed && !dragging && !reduceMotion,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(start = thumbSize + trackPadding * 2, end = trackPadding * 3)
-                .alpha((1f - progress * 1.6f).coerceIn(0f, 1f))
-        )
+        if (releaseText != null && readyToRelease) {
+            Text(
+                text = releaseText,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(start = thumbSize + trackPadding * 2, end = trackPadding * 3)
+            )
+        } else {
+            ShimmerLabel(
+                text = text,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                highlight = accent,
+                animate = enabled && !confirmed && !dragging && !reduceMotion,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(start = thumbSize + trackPadding * 2, end = trackPadding * 3)
+                    .alpha((1f - progress * 1.6f).coerceIn(0f, 1f))
+            )
+        }
+
+        val nudgeDp = if (nudgeIcon && enabled && !confirmed && !dragging && !reduceMotion) {
+            val nudgeTransition = rememberInfiniteTransition(label = "swipeNudge")
+            val x by nudgeTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 3f,
+                animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+                label = "swipeNudgeX"
+            )
+            x.dp
+        } else {
+            0.dp
+        }
 
         Box(
             modifier = Modifier
@@ -177,6 +220,7 @@ fun SwipeToConfirm(
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .size(thumbSize)
                 .scale(if (dragging) 1.06f else 1f)
+                .shadow(if (dragging) 4.dp else 2.dp, thumbShape, clip = false)
                 .background(accent, thumbShape)
                 .semantics(mergeDescendants = true) {
                     contentDescription = text
@@ -211,7 +255,7 @@ fun SwipeToConfirm(
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
-                targetState = confirmed,
+                targetState = confirmed || readyToRelease,
                 transitionSpec = { (scaleIn(initialScale = 0.4f) + fadeIn()) togetherWith fadeOut() },
                 label = "swipeThumbIcon"
             ) { done ->
@@ -219,7 +263,9 @@ fun SwipeToConfirm(
                     imageVector = if (done) Icons.Rounded.Check else icon,
                     contentDescription = null,
                     tint = onAccent,
-                    modifier = Modifier.size(if (height < 52.dp) 20.dp else 26.dp)
+                    modifier = Modifier
+                        .offset(x = if (done) 0.dp else nudgeDp)
+                        .size(if (height < 52.dp) 20.dp else 24.dp)
                 )
             }
         }
